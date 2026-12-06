@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("cafeorbit-color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>Super Master Dashboard | CafeOrbit – Smart Cafe Management System</title>
+  <meta name="description" content="Protected Super Master cafe owner command dashboard for CafeOrbit.">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script type="module" src="js/services/firebase.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-required-role="super_master">
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" hidden aria-hidden="true">
+    <symbol id="icon-orbit-logo" viewBox="0 0 32 32" fill="none">
+      <ellipse cx="16" cy="17" rx="12" ry="5.5" transform="rotate(-18 16 17)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M10.5 12h9v6a4.5 4.5 0 0 1-9 0v-6Z" fill="currentColor"/>
+      <path d="M19.5 13.5h2a2 2 0 0 1 0 4h-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="25" cy="9.5" r="2" fill="var(--icon-accent, currentColor)"/>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M6 6l12 12M18 6L6 18"/>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="11" cy="11" r="7"/>
+      <path d="m20 20-3.5-3.5"/>
+    </symbol>
+    <symbol id="icon-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+    </symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m6 9 6 6 6-6"/>
+    </symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+    </symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>
+    </symbol>
+    <symbol id="icon-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="12" rx="2"/>
+      <path d="M8 20h8M12 16v4"/>
+    </symbol>
+  </svg>
+
+  <main id="auth-gate-view" class="auth-main">
+    <div class="card" style="text-align:center;display:grid;gap:var(--space-3);justify-items:center;max-inline-size:28rem;">
+      <span class="spinner spinner-lg" role="status" aria-label="Verifying session"></span>
+      <h1>Verifying Access</h1>
+      <p>Checking verified Super Master custom claims...</p>
+    </div>
+  </main>
+
+  <main id="auth-denied-view" class="auth-main" hidden>
+    <section class="card" style="max-inline-size:32rem;display:grid;gap:var(--space-4);">
+      <span class="badge badge-error" style="justify-self:start;">Access Denied</span>
+      <h1>Restricted Super Master Workspace</h1>
+      <p id="auth-denied-message"></p>
+      <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);">
+        <a id="auth-denied-home-btn" class="btn btn-primary btn-sm" href="index.html">Go to My Workspace</a>
+        <a class="btn btn-secondary btn-sm" href="index.html">Homepage</a>
+        <button id="auth-denied-logout-btn" type="button" class="btn btn-ghost btn-sm">Logout</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="dashboard-shell" class="dashboard-shell" hidden inert>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="dashboard-sidebar" class="dashboard-sidebar" aria-label="Super Master Navigation">
+      <div class="sidebar-brand">
+        <a class="sidebar-brand-link" href="index.html">
+          <svg class="logo-mark" aria-hidden="true"><use href="#icon-orbit-logo"/></svg>
+          <span>CafeOrbit</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm sidebar-mobile-trigger" id="sidebar-close-btn" aria-label="Close sidebar" style="color:var(--color-cream);min-inline-size:40px;">
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+
+      <span class="sidebar-role-pill" id="sidebar-role-badge">Verified Role: Super Master</span>
+
+      <nav id="sm-section-nav" class="sm-sidebar-nav" aria-label="Super Master Sections">
+        <div>
+          <p class="sidebar-nav-group-label">Overview &amp; Operations</p>
+          <ul class="sidebar-nav-list" style="list-style:none;padding:0;margin:0;">
+            <li><a class="sidebar-link" href="#dashboard" data-sm-nav="dashboard" aria-current="page">Dashboard</a></li>
+            <li><a class="sidebar-link" href="#orders" data-sm-nav="orders">Orders</a></li>
+            <li><a class="sidebar-link" href="#menu-management" data-sm-nav="menu-management">Menu Management</a></li>
+            <li><a class="sidebar-link" href="#categories" data-sm-nav="categories">Categories</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <p class="sidebar-nav-group-label">Team &amp; Supply</p>
+          <ul class="sidebar-nav-list" style="list-style:none;padding:0;margin:0;">
+            <li><a class="sidebar-link" href="#employee-management" data-sm-nav="employee-management">Employee Management</a></li>
+            <li><a class="sidebar-link" href="#inventory" data-sm-nav="inventory">Inventory</a></li>
+            <li><a class="sidebar-link" href="#suppliers" data-sm-nav="suppliers">Suppliers</a></li>
+            <li><a class="sidebar-link" href="#customers" data-sm-nav="customers">Customers</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <p class="sidebar-nav-group-label">Finance &amp; Insights</p>
+          <ul class="sidebar-nav-list" style="list-style:none;padding:0;margin:0;">
+            <li><a class="sidebar-link" href="#billing" data-sm-nav="billing">Billing</a></li>
+            <li><a class="sidebar-link" href="#payments" data-sm-nav="payments">Payments</a></li>
+            <li><a class="sidebar-link" href="#reports" data-sm-nav="reports">Reports</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <p class="sidebar-nav-group-label">System</p>
+          <ul class="sidebar-nav-list" style="list-style:none;padding:0;margin:0;">
+            <li><a class="sidebar-link" href="#notifications" data-sm-nav="notifications">Notifications</a></li>
+            <li><a class="sidebar-link" href="#cafe-settings" data-sm-nav="cafe-settings">Cafe Settings</a></li>
+            <li><button type="button" class="sidebar-link sidebar-link-btn sidebar-link-danger" data-dashboard-logout>Logout</button></li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="theme-segmented" role="group" aria-label="Appearance">
+          <button type="button" class="theme-option" data-theme-value="system" aria-pressed="true">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-monitor"/></svg>
+            <span>Auto</span>
+          </button>
+          <button type="button" class="theme-option" data-theme-value="light" aria-pressed="false">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-sun"/></svg>
+            <span>Light</span>
+          </button>
+          <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="false">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-moon"/></svg>
+            <span>Dark</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="dashboard-main">
+      <header class="dashboard-topbar">
+        <div class="dashboard-topbar-left">
+          <button type="button" class="btn btn-secondary btn-sm sidebar-mobile-trigger" id="sidebar-open-btn" aria-expanded="false" aria-controls="dashboard-sidebar" aria-label="Open workspace menu">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-menu"/></svg>
+            <span class="visually-hidden">Workspace</span>
+          </button>
+          <a class="sm-header-brand" href="index.html" aria-label="CafeOrbit Homepage">
+            <svg class="logo-mark" aria-hidden="true"><use href="#icon-orbit-logo"/></svg>
+            <span>CafeOrbit</span>
+          </a>
+          <h1 id="dash-heading" class="dashboard-topbar-title" tabindex="-1">Super Master Dashboard</h1>
+        </div>
+
+        <div class="dashboard-topbar-actions">
+          <label class="sm-header-search" aria-label="Search dashboard">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-search"/></svg>
+            <input id="sm-global-search" class="sm-header-search-input" type="search" placeholder="Search orders or sections..." autocomplete="off">
+          </label>
+
+          <button type="button" class="notification-btn" id="sm-notif-trigger" popovertarget="sm-notifications-popover" popovertargetaction="toggle" aria-label="Open notifications">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-bell"/></svg>
+            <span class="notification-count" id="sm-notif-count" hidden>0</span>
+          </button>
+
+          <div id="sm-notifications-popover" class="notification-popover" popover="auto">
+            <div class="card-header" style="margin-block-end:var(--space-2);">
+              <h2 style="font-size:var(--text-lg);">Notifications</h2>
+              <button type="button" class="btn btn-ghost btn-sm" data-sm-jump="notifications">View All</button>
+            </div>
+            <div id="sm-notif-popover-list" class="notification-list">
+              <p class="hint">Loading Firestore notifications...</p>
+            </div>
+          </div>
+
+          <button type="button" class="profile-chip profile-chip-btn" id="sm-profile-trigger" popovertarget="sm-profile-popover" popovertargetaction="toggle" aria-label="Open Super Master profile menu">
+            <span class="profile-avatar" id="profile-avatar" aria-hidden="true">SM</span>
+            <span class="profile-meta">
+              <span class="profile-name" id="profile-name">Cafe Owner</span>
+              <span class="profile-role" id="profile-role">Super Master</span>
+            </span>
+            <svg class="icon-svg" aria-hidden="true" style="inline-size:15px;block-size:15px;color:var(--fg-muted);"><use href="#icon-chevron"/></svg>
+          </button>
+
+          <div id="sm-profile-popover" class="sm-profile-popover" popover="auto">
+            <div class="sm-profile-popover-header">
+              <strong id="sm-dropdown-name">Cafe Owner</strong>
+              <span class="hint" id="sm-dropdown-email">super_master</span>
+              <span class="badge badge-gold" style="justify-self:start;margin-block-start:var(--space-1);">Verified Claim: super_master</span>
+            </div>
+            <div class="sm-profile-popover-menu">
+              <button type="button" class="sm-popover-action" data-sm-jump="cafe-settings">Cafe Settings</button>
+              <button type="button" class="sm-popover-action" data-sm-jump="notifications">Notifications</button>
+              <a class="sm-popover-action" href="index.html">Customer Storefront</a>
+              <button type="button" class="sm-popover-action" data-dashboard-logout style="color:var(--color-error);">Logout</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-sm" data-dashboard-logout>Logout</button>
+        </div>
+      </header>
+
+      <main class="dashboard-content">
+        <div id="sm-status-banner" class="form-banner" role="status" aria-live="polite" hidden></div>
+
+        <section id="sm-view-dashboard" data-sm-view="dashboard" style="display:grid;gap:var(--space-5);">
+          <div class="sm-section-bar">
+            <div>
+              <span class="badge badge-gold">Verified Custom Claim Route (/super-master)</span>
+              <p class="hint" style="margin-block-start:var(--space-1);">Live owner metrics calculated strictly from Cloud Firestore collections.</p>
+            </div>
+            <div class="sm-sync-meta">
+              <span id="sm-last-synced">Syncing Firestore collections...</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="sm-refresh-btn">Refresh Data</button>
+            </div>
+          </div>
+
+          <section class="sm-kpi-grid" aria-label="Firestore Overview Statistics" id="sm-kpi-grid"></section>
+
+          <section aria-labelledby="sm-analytics-heading" style="display:grid;gap:var(--space-3);">
+            <div class="sm-section-bar">
+              <h2 id="sm-analytics-heading">Sales Analytics</h2>
+              <span class="badge badge-neutral" id="sm-analytics-badge">Real Firestore Data</span>
+            </div>
+            <div class="sm-charts-grid" id="sm-charts-grid"></div>
+          </section>
+
+          <section class="card" aria-labelledby="sm-recent-orders-heading">
+            <div class="card-header">
+              <div>
+                <h2 id="sm-recent-orders-heading">Recent Orders</h2>
+                <p class="hint" id="sm-recent-orders-meta">Search, filter by status, or sort live Firestore orders.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-sm-jump="orders">Open Orders View</button>
+            </div>
+            <div id="sm-recent-orders-container"></div>
+          </section>
+        </section>
+
+        <section id="sm-view-orders" data-sm-view="orders" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-employees" data-sm-view="employee-management" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-menu" data-sm-view="menu-management" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-categories" data-sm-view="categories" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-inventory" data-sm-view="inventory" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-suppliers" data-sm-view="suppliers" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-billing" data-sm-view="billing" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-payments" data-sm-view="payments" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-customers" data-sm-view="customers" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-reports" data-sm-view="reports" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-notifications" data-sm-view="notifications" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-cafe-settings" data-sm-view="cafe-settings" style="display:grid;gap:var(--space-4);" hidden></section>
+
+        <section id="sm-view-module" data-sm-view="module" style="display:grid;gap:var(--space-4);" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="sm-employee-add-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-emp-add-title">
+    <div class="dialog-header">
+      <h2 id="sm-emp-add-title">Add New Employee</h2>
+      <button type="button" class="dialog-close" data-close-emp-dialog="sm-employee-add-dialog" aria-label="Close Add Employee dialog">×</button>
+    </div>
+    <p class="hint">Onboard Chef or Cashier staff via verified Super Master authorization. Passwords are never entered or stored in Firestore.</p>
+    <div id="sm-emp-add-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block:var(--space-3);"></div>
+    <pre id="sm-emp-payload-preview" class="sm-payload-preview" hidden></pre>
+
+    <form id="sm-emp-add-form" novalidate style="display:grid;gap:var(--space-3);margin-block-start:var(--space-3);">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-add-name">Full Name</label>
+          <input id="emp-add-name" name="fullName" class="input-control" type="text" required minlength="2" autocomplete="name" data-error="emp-add-name-err">
+          <span id="emp-add-name-err" class="field-error">Enter employee's full name (at least 2 characters).</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-add-id">Employee ID</label>
+          <input id="emp-add-id" name="employeeId" class="input-control" type="text" required placeholder="EMP-101" data-error="emp-add-id-err">
+          <span id="emp-add-id-err" class="field-error">Enter a unique Employee ID (e.g. EMP-101).</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-add-email">Email Address</label>
+          <input id="emp-add-email" name="email" class="input-control" type="email" required placeholder="chef@cafeorbit.com" data-error="emp-add-email-err">
+          <span id="emp-add-email-err" class="field-error">Enter a valid work email address.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-add-phone">Mobile Number (India)</label>
+          <input id="emp-add-phone" name="phone" class="input-control" type="tel" required placeholder="+91 98765 43210" data-validate="indian-mobile" data-error="emp-add-phone-err">
+          <span id="emp-add-phone-err" class="field-error">Enter a valid 10-digit Indian mobile number starting with 6–9.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-add-role">Employee Role</label>
+          <select id="emp-add-role" name="role" class="select-control" required data-error="emp-add-role-err">
+            <option value="">Select role...</option>
+            <option value="chef">Chef</option>
+            <option value="cashier">Cashier</option>
+          </select>
+          <span id="emp-add-role-err" class="field-error">Select either Chef or Cashier.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-add-date">Joining Date</label>
+          <input id="emp-add-date" name="joiningDate" class="input-control" type="date" required data-error="emp-add-date-err">
+          <span id="emp-add-date-err" class="field-error">Select a joining date.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-add-invite">Password Setup / Invitation</label>
+          <select id="emp-add-invite" name="invitationStatus" class="select-control" required>
+            <option value="pending_setup_link">Send Firebase Password Setup Link (via Admin Backend)</option>
+            <option value="invite_queued">Queue Secure Invitation for Admin Dispatch</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-add-status">Account Status</label>
+          <select id="emp-add-status" name="isActive" class="select-control" required>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="emp-add-photo">Profile Picture (Optional, JPEG/PNG/WebP max 2 MB)</label>
+        <input id="emp-add-photo" name="photo" class="input-control" type="file" accept="image/jpeg,image/png,image/webp">
+        <span id="emp-add-photo-hint" class="hint">Uploaded securely to `/profiles/employees/{uid}/...` once backend UID is provisioned.</span>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-emp-dialog="sm-employee-add-dialog">Cancel</button>
+        <button type="submit" id="sm-emp-add-submit" class="btn btn-primary btn-sm">Submit Onboarding Request</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-employee-profile-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-emp-profile-title">
+    <div class="dialog-header">
+      <h2 id="sm-emp-profile-title">Employee Profile</h2>
+      <button type="button" class="dialog-close" data-close-emp-dialog="sm-employee-profile-dialog" aria-label="Close Employee Profile dialog">×</button>
+    </div>
+    <div id="sm-emp-profile-body"></div>
+  </dialog>
+
+  <dialog id="sm-employee-edit-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-emp-edit-title">
+    <div class="dialog-header">
+      <h2 id="sm-emp-edit-title">Edit Employee Details</h2>
+      <button type="button" class="dialog-close" data-close-emp-dialog="sm-employee-edit-dialog" aria-label="Close Edit Employee dialog">×</button>
+    </div>
+    <div id="sm-emp-edit-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-emp-edit-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="emp-edit-uid" name="uid">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-name">Full Name</label>
+          <input id="emp-edit-name" name="fullName" class="input-control" type="text" required minlength="2" data-error="emp-edit-name-err">
+          <span id="emp-edit-name-err" class="field-error">Enter employee's full name.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-id">Employee ID</label>
+          <input id="emp-edit-id" name="employeeId" class="input-control" type="text" required data-error="emp-edit-id-err">
+          <span id="emp-edit-id-err" class="field-error">Enter a unique Employee ID.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-email">Email Address (Read-only)</label>
+          <input id="emp-edit-email" name="email" class="input-control" type="email" readonly>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-role">Verified Role (Admin Backend Managed)</label>
+          <input id="emp-edit-role" name="role" class="input-control" type="text" readonly>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-phone">Mobile Number (India)</label>
+          <input id="emp-edit-phone" name="phone" class="input-control" type="tel" required data-validate="indian-mobile" data-error="emp-edit-phone-err">
+          <span id="emp-edit-phone-err" class="field-error">Enter a valid 10-digit Indian mobile number.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-date">Joining Date</label>
+          <input id="emp-edit-date" name="joiningDate" class="input-control" type="date" required data-error="emp-edit-date-err">
+          <span id="emp-edit-date-err" class="field-error">Select a joining date.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-status">Account Status</label>
+          <select id="emp-edit-status" name="isActive" class="select-control" required>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="emp-edit-photo">Replace Profile Picture (Optional)</label>
+          <input id="emp-edit-photo" name="photo" class="input-control" type="file" accept="image/jpeg,image/png,image/webp">
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-emp-dialog="sm-employee-edit-dialog">Cancel</button>
+        <button type="submit" id="sm-emp-edit-submit" class="btn btn-primary btn-sm">Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-menu-item-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-menu-dialog-title">
+    <div class="dialog-header">
+      <h2 id="sm-menu-dialog-title">Add Menu Item</h2>
+      <button type="button" class="dialog-close" data-close-menu-dialog="sm-menu-item-dialog" aria-label="Close Menu Item dialog">×</button>
+    </div>
+    <div id="sm-menu-dialog-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-menu-item-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="menu-item-id-hidden" name="currentId">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="menu-form-name">Item Name</label>
+          <input id="menu-form-name" name="name" class="input-control" type="text" required minlength="2" placeholder="Caramel Cortado" data-error="menu-form-name-err">
+          <span id="menu-form-name-err" class="field-error">Enter an item name (at least 2 characters).</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="menu-form-category">Category</label>
+          <select id="menu-form-category" name="categoryId" class="select-control" required data-error="menu-form-cat-err">
+            <option value="">Select category...</option>
+          </select>
+          <span id="menu-form-cat-err" class="field-error">Select an existing category.</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="menu-form-desc">Description</label>
+        <textarea id="menu-form-desc" name="description" class="textarea-control" rows="2" required minlength="6" placeholder="Double ristretto layered with silky steamed milk..." data-error="menu-form-desc-err"></textarea>
+        <span id="menu-form-desc-err" class="field-error">Enter a description (at least 6 characters).</span>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="menu-form-price">Price (₹)</label>
+          <input id="menu-form-price" name="price" class="input-control" type="number" min="1" step="0.01" required placeholder="190" data-error="menu-form-price-err">
+          <span id="menu-form-price-err" class="field-error">Price must be greater than ₹0.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="menu-form-discount">Discount Price (₹, Optional)</label>
+          <input id="menu-form-discount" name="discountPrice" class="input-control" type="number" min="1" step="0.01" placeholder="165" data-error="menu-form-discount-err">
+          <span id="menu-form-discount-err" class="field-error">Must not exceed regular price.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="menu-form-foodtype">Food Type</label>
+          <select id="menu-form-foodtype" name="foodType" class="select-control" required>
+            <option value="Vegetarian">Vegetarian</option>
+            <option value="Non-Vegetarian">Non-Vegetarian</option>
+            <option value="Egg">Egg</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="menu-form-prep">Preparation Time (minutes)</label>
+          <input id="menu-form-prep" name="preparationTime" class="input-control" type="number" min="1" max="240" required value="5" data-error="menu-form-prep-err">
+          <span id="menu-form-prep-err" class="field-error">Enter preparation time in minutes (1–240).</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="menu-form-image-file">Upload Item Image (JPEG/PNG/WebP, max 5 MB)</label>
+          <input id="menu-form-image-file" name="imageFile" class="input-control" type="file" accept="image/jpeg,image/png,image/webp">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="menu-form-image-url">Or Image URL / Asset Path</label>
+          <input id="menu-form-image-url" name="imageURL" class="input-control" type="text" placeholder="assets/images/food-cortado.jpg">
+        </div>
+      </div>
+
+      <div class="sm-image-preview-box">
+        <img id="menu-form-preview-img" src="assets/images/food-cortado.jpg" alt="Menu item preview" width="84" height="64">
+        <span class="hint" id="menu-form-preview-note">Select an image file for Firebase Storage upload or enter a verified image path/URL.</span>
+      </div>
+
+      <div class="sm-checkbox-row">
+        <label class="sm-checkbox-label">
+          <input type="checkbox" id="menu-form-available" name="isAvailable" checked>
+          <span>Available for Customer Ordering</span>
+        </label>
+        <label class="sm-checkbox-label">
+          <input type="checkbox" id="menu-form-featured" name="isFeatured">
+          <span>Featured Item</span>
+        </label>
+        <label class="sm-checkbox-label">
+          <input type="checkbox" id="menu-form-bestseller" name="isBestseller">
+          <span>Bestseller</span>
+        </label>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-menu-dialog="sm-menu-item-dialog">Cancel</button>
+        <button type="submit" id="sm-menu-item-submit" class="btn btn-primary btn-sm">Save Menu Item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-category-dialog" class="orbit-dialog" aria-labelledby="sm-cat-dialog-title">
+    <div class="dialog-header">
+      <h2 id="sm-cat-dialog-title">Add Category</h2>
+      <button type="button" class="dialog-close" data-close-menu-dialog="sm-category-dialog" aria-label="Close Category dialog">×</button>
+    </div>
+    <div id="sm-cat-dialog-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-category-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="cat-form-id-hidden" name="currentId">
+      <div class="field-group">
+        <label class="field-label" for="cat-form-name">Category Name</label>
+        <input id="cat-form-name" name="name" class="input-control" type="text" required minlength="2" placeholder="Coffee">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cat-form-desc">Description</label>
+        <textarea id="cat-form-desc" name="description" class="textarea-control" rows="2" placeholder="Single-origin espresso and house brews."></textarea>
+      </div>
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="cat-form-order">Display Order</label>
+          <input id="cat-form-order" name="displayOrder" class="input-control" type="number" min="0" required value="1">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="cat-form-active">Category Status</label>
+          <select id="cat-form-active" name="isActive" class="select-control">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cat-form-image-file">Category Image (Optional, JPEG/PNG/WebP max 5 MB)</label>
+        <input id="cat-form-image-file" name="imageFile" class="input-control" type="file" accept="image/jpeg,image/png,image/webp">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cat-form-image-url">Or Image URL / Asset Path</label>
+        <input id="cat-form-image-url" name="imageURL" class="input-control" type="text" placeholder="assets/images/food-cortado.jpg">
+      </div>
+      <div class="sm-image-preview-box">
+        <img id="cat-form-preview-img" src="assets/images/food-cortado.jpg" alt="Category preview" width="84" height="64">
+        <span class="hint">Preview updates automatically from file upload or verified image URL.</span>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-menu-dialog="sm-category-dialog">Cancel</button>
+        <button type="submit" id="sm-cat-submit" class="btn btn-primary btn-sm">Save Category</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-menu-confirm-dialog" class="orbit-dialog" aria-labelledby="sm-menu-confirm-title">
+    <div class="dialog-header">
+      <h2 id="sm-menu-confirm-title">Confirm Action</h2>
+      <button type="button" class="dialog-close" data-close-menu-dialog="sm-menu-confirm-dialog" aria-label="Close confirmation dialog">×</button>
+    </div>
+    <p id="sm-menu-confirm-message"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-close-menu-dialog="sm-menu-confirm-dialog">Cancel</button>
+      <button type="button" id="sm-menu-confirm-btn" class="btn btn-primary btn-sm">Confirm</button>
+    </div>
+  </dialog>
+
+  <dialog id="sm-inventory-item-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-inv-dialog-title">
+    <div class="dialog-header">
+      <h2 id="sm-inv-dialog-title">Add Inventory Item</h2>
+      <button type="button" class="dialog-close" data-close-inv-dialog="sm-inventory-item-dialog" aria-label="Close Inventory Item dialog">×</button>
+    </div>
+    <div id="sm-inv-dialog-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-inv-item-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="inv-form-current-id" name="currentId">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="inv-form-name">Item Name</label>
+          <input id="inv-form-name" name="name" class="input-control" type="text" required minlength="2" placeholder="Arabica Coffee Beans" data-error="inv-form-name-err">
+          <span id="inv-form-name-err" class="field-error">Enter an inventory item name (at least 2 characters).</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="inv-form-sku">Unique Item Code / SKU</label>
+          <input id="inv-form-sku" name="sku" class="input-control" type="text" required placeholder="SKU-COF-01" data-error="inv-form-sku-err">
+          <span id="inv-form-sku-err" class="field-error">Enter a unique alphanumeric SKU (e.g. SKU-COF-01).</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="inv-form-category">Category</label>
+          <input id="inv-form-category" name="category" class="input-control" type="text" required list="inv-category-suggestions" placeholder="Coffee &amp; Espresso" data-error="inv-form-cat-err">
+          <datalist id="inv-category-suggestions"></datalist>
+          <span id="inv-form-cat-err" class="field-error">Enter or choose an inventory category.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="inv-form-unit">Unit</label>
+          <select id="inv-form-unit" name="unit" class="select-control" required>
+            <option value="kg">kg</option>
+            <option value="gram">gram</option>
+            <option value="litre">litre</option>
+            <option value="ml">ml</option>
+            <option value="pieces">pieces</option>
+            <option value="packets">packets</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="inv-form-qty">Current Quantity</label>
+          <input id="inv-form-qty" name="currentQuantity" class="input-control" type="number" min="0" step="0.001" required value="0" data-error="inv-form-qty-err">
+          <span id="inv-form-qty-hint" class="hint">Opening balance on creation; subsequent stock changes use Stock In / Stock Out.</span>
+          <span id="inv-form-qty-err" class="field-error">Quantity must be 0 or greater.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="inv-form-min">Minimum Stock Quantity</label>
+          <input id="inv-form-min" name="minStockQuantity" class="input-control" type="number" min="0" step="0.001" required value="5" data-error="inv-form-min-err">
+          <span id="inv-form-min-err" class="field-error">Minimum stock must be 0 or greater.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="inv-form-price">Purchase Price per Unit (₹)</label>
+          <input id="inv-form-price" name="purchasePrice" class="input-control" type="number" min="0" step="0.01" required value="0" data-error="inv-form-price-err">
+          <span id="inv-form-price-err" class="field-error">Price must be ₹0 or greater.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="inv-form-expiry">Expiry Date (Optional)</label>
+          <input id="inv-form-expiry" name="expiryDate" class="input-control" type="date">
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="inv-form-supplier">Supplier Reference (Optional)</label>
+        <input id="inv-form-supplier" name="supplierRef" class="input-control" type="text" list="inv-supplier-suggestions" placeholder="Supplier name or vendor code">
+        <datalist id="inv-supplier-suggestions"></datalist>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-inv-dialog="sm-inventory-item-dialog">Cancel</button>
+        <button type="submit" id="sm-inv-item-submit" class="btn btn-primary btn-sm">Save Inventory Item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-inventory-stock-dialog" class="orbit-dialog" aria-labelledby="sm-inv-stock-title">
+    <div class="dialog-header">
+      <h2 id="sm-inv-stock-title">Record Stock Movement</h2>
+      <button type="button" class="dialog-close" data-close-inv-dialog="sm-inventory-stock-dialog" aria-label="Close Stock dialog">×</button>
+    </div>
+    <div id="sm-inv-stock-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-inv-stock-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="inv-stock-item-id" name="itemId">
+      <input type="hidden" id="inv-stock-type" name="type">
+
+      <div class="sm-module-fact">
+        <span id="inv-stock-item-meta">Item</span>
+        <strong id="inv-stock-current-display">0</strong>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="inv-stock-qty">Quantity</label>
+        <input id="inv-stock-qty" name="quantity" class="input-control" type="number" min="0.001" step="0.001" required placeholder="10" data-error="inv-stock-qty-err">
+        <span id="inv-stock-qty-err" class="field-error">Enter a positive quantity.</span>
+      </div>
+
+      <div class="field-group" id="inv-stock-cost-group">
+        <label class="field-label" for="inv-stock-cost">Purchase Cost (₹, Optional)</label>
+        <input id="inv-stock-cost" name="purchaseCost" class="input-control" type="number" min="0" step="0.01" placeholder="1200">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" id="inv-stock-reason-label" for="inv-stock-reason">Reason / Reference</label>
+        <input id="inv-stock-reason" name="reason" class="input-control" type="text" placeholder="Delivery note or daily prep usage" data-error="inv-stock-reason-err">
+        <span id="inv-stock-reason-err" class="field-error">Enter a reason (at least 3 characters).</span>
+      </div>
+
+      <div class="sm-module-fact" id="inv-stock-preview-box">
+        <span>Projected Stock Balance (After Confirmation)</span>
+        <strong id="inv-stock-projected">—</strong>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-inv-dialog="sm-inventory-stock-dialog">Cancel</button>
+        <button type="submit" id="sm-inv-stock-submit" class="btn btn-primary btn-sm">Confirm Stock Update</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-inventory-archive-dialog" class="orbit-dialog" aria-labelledby="sm-inv-archive-title">
+    <div class="dialog-header">
+      <h2 id="sm-inv-archive-title">Confirm Archive</h2>
+      <button type="button" class="dialog-close" data-close-inv-dialog="sm-inventory-archive-dialog" aria-label="Close Archive dialog">×</button>
+    </div>
+    <p id="sm-inv-archive-message"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-close-inv-dialog="sm-inventory-archive-dialog">Cancel</button>
+      <button type="button" id="sm-inv-archive-confirm-btn" class="btn btn-primary btn-sm">Confirm</button>
+    </div>
+  </dialog>
+
+  <dialog id="sm-supplier-form-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-sup-dialog-title">
+    <div class="dialog-header">
+      <h2 id="sm-sup-dialog-title">Add Supplier</h2>
+      <button type="button" class="dialog-close" data-close-sup-dialog="sm-supplier-form-dialog" aria-label="Close Supplier Form dialog">×</button>
+    </div>
+    <div id="sm-sup-dialog-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-sup-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="sup-form-current-id" name="currentId">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="sup-form-id">Unique Supplier ID</label>
+          <input id="sup-form-id" name="supplierId" class="input-control" type="text" required placeholder="SUP-001" data-error="sup-form-id-err">
+          <span id="sup-form-id-err" class="field-error">Enter a unique Supplier ID (e.g. SUP-001).</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="sup-form-name">Supplier Name</label>
+          <input id="sup-form-name" name="name" class="input-control" type="text" required minlength="2" placeholder="Chikmagalur Roasters Pvt Ltd" data-error="sup-form-name-err">
+          <span id="sup-form-name-err" class="field-error">Supplier name is required.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="sup-form-contact">Contact Person</label>
+          <input id="sup-form-contact" name="contactPerson" class="input-control" type="text" required minlength="2" placeholder="Ramesh Shetty" data-error="sup-form-contact-err">
+          <span id="sup-form-contact-err" class="field-error">Contact person is required.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="sup-form-phone">Phone Number</label>
+          <input id="sup-form-phone" name="phone" class="input-control" type="tel" required placeholder="+91 98450 11223" data-error="sup-form-phone-err">
+          <span id="sup-form-phone-err" class="field-error">Enter a valid 10–15 digit phone number.</span>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="sup-form-email">Email Address (Optional)</label>
+          <input id="sup-form-email" name="email" class="input-control" type="email" placeholder="orders@roasters.in">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="sup-form-gst">GST Number (Optional)</label>
+          <input id="sup-form-gst" name="gstNumber" class="input-control" type="text" placeholder="29ABCDE1234F1Z5">
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="sup-form-address">Business Address</label>
+        <textarea id="sup-form-address" name="address" class="textarea-control" rows="2" required minlength="5" placeholder="MG Road, Bengaluru, Karnataka 560001" data-error="sup-form-address-err"></textarea>
+        <span id="sup-form-address-err" class="field-error">Business address is required.</span>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="sup-form-categories">Supplied Categories (comma-separated)</label>
+          <input id="sup-form-categories" name="categories" class="input-control" type="text" required placeholder="Coffee &amp; Espresso, Dairy &amp; Plant Milk" data-error="sup-form-cats-err">
+          <span id="sup-form-cats-err" class="field-error">Enter at least one supplied category.</span>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="sup-form-status">Status</label>
+          <select id="sup-form-status" name="isActive" class="select-control">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="sup-form-notes">Notes (Optional)</label>
+        <textarea id="sup-form-notes" name="notes" class="textarea-control" rows="2" placeholder="Weekly roast delivery every Tuesday morning."></textarea>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-sup-dialog="sm-supplier-form-dialog">Cancel</button>
+        <button type="submit" id="sm-sup-submit" class="btn btn-primary btn-sm">Save Supplier</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-supplier-details-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-sup-details-title">
+    <div class="dialog-header">
+      <h2 id="sm-sup-details-title">Supplier Details</h2>
+      <button type="button" class="dialog-close" data-close-sup-dialog="sm-supplier-details-dialog" aria-label="Close Supplier Details dialog">×</button>
+    </div>
+    <div id="sm-sup-details-body" style="display:grid;gap:var(--space-4);"></div>
+  </dialog>
+
+  <dialog id="sm-supplier-confirm-dialog" class="orbit-dialog" aria-labelledby="sm-sup-confirm-title">
+    <div class="dialog-header">
+      <h2 id="sm-sup-confirm-title">Confirm Supplier Status</h2>
+      <button type="button" class="dialog-close" data-close-sup-dialog="sm-supplier-confirm-dialog" aria-label="Close confirmation dialog">×</button>
+    </div>
+    <p id="sm-sup-confirm-message"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-close-sup-dialog="sm-supplier-confirm-dialog">Cancel</button>
+      <button type="button" id="sm-sup-confirm-btn" class="btn btn-primary btn-sm">Confirm</button>
+    </div>
+  </dialog>
+
+  <dialog id="sm-order-details-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-order-details-title">
+    <div class="dialog-header">
+      <h2 id="sm-order-details-title">Order Details</h2>
+      <button type="button" class="dialog-close" data-close-order-dialog="sm-order-details-dialog" aria-label="Close Order Details dialog">×</button>
+    </div>
+    <div id="sm-order-details-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+    <input type="hidden" id="order-manage-id">
+
+    <div style="display:grid;gap:var(--space-4);">
+      <div id="sm-order-meta-grid" class="sm-emp-profile-grid" style="margin-block:0;"></div>
+      <div id="sm-order-items-mount"></div>
+
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="order-manage-status">Order Status</label>
+          <select id="order-manage-status" class="select-control">
+            <option value="pending">Pending</option>
+            <option value="accepted">Accepted</option>
+            <option value="preparing">Preparing</option>
+            <option value="ready">Ready</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="order-manage-payment">Payment Status</label>
+          <select id="order-manage-payment" class="select-control">
+            <option value="pending">Pending</option>
+            <option value="paid">Paid</option>
+            <option value="partial">Partial</option>
+            <option value="failed">Failed</option>
+            <option value="refunded">Refunded</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="sm-order-timeline-mount" style="display:grid;gap:var(--space-2);"></div>
+
+      <div class="field-group">
+        <label class="field-label" for="order-manage-note">Status Note (Optional)</label>
+        <input id="order-manage-note" class="input-control" type="text" placeholder="Optional kitchen or counter note">
+      </div>
+
+      <div class="dialog-actions" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-order-dialog="sm-order-details-dialog">Close</button>
+        <button type="button" id="sm-order-payment-save-btn" class="btn btn-secondary btn-sm">Update Payment Status</button>
+        <button type="button" id="sm-order-status-save-btn" class="btn btn-primary btn-sm">Update Order Status</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="sm-order-confirm-dialog" class="orbit-dialog" aria-labelledby="sm-order-confirm-title">
+    <div class="dialog-header">
+      <h2 id="sm-order-confirm-title">Confirm Order Cancellation</h2>
+      <button type="button" class="dialog-close" data-close-order-dialog="sm-order-confirm-dialog" aria-label="Close confirmation dialog">×</button>
+    </div>
+    <p id="sm-order-confirm-message"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-close-order-dialog="sm-order-confirm-dialog">Keep Order</button>
+      <button type="button" id="sm-order-confirm-btn" class="btn btn-primary btn-sm">Cancel Order</button>
+    </div>
+  </dialog>
+
+  <dialog id="sm-customer-profile-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-cust-profile-title">
+    <div class="dialog-header">
+      <h2 id="sm-cust-profile-title">Customer Profile</h2>
+      <button type="button" class="dialog-close" data-close-cust-dialog="sm-customer-profile-dialog" aria-label="Close Customer Profile dialog">×</button>
+    </div>
+    <div id="sm-cust-profile-body" style="display:grid;gap:var(--space-4);"></div>
+  </dialog>
+
+  <dialog id="sm-customer-edit-dialog" class="orbit-dialog" aria-labelledby="sm-cust-edit-title">
+    <div class="dialog-header">
+      <h2 id="sm-cust-edit-title">Edit Customer Profile</h2>
+      <button type="button" class="dialog-close" data-close-cust-dialog="sm-customer-edit-dialog" aria-label="Close Edit Customer dialog">×</button>
+    </div>
+    <div id="sm-cust-edit-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-3);"></div>
+
+    <form id="sm-cust-edit-form" novalidate style="display:grid;gap:var(--space-3);">
+      <input type="hidden" id="cust-edit-uid" name="uid">
+      <div class="field-group">
+        <label class="field-label" for="cust-edit-name">Full Name</label>
+        <input id="cust-edit-name" name="fullName" class="input-control" type="text" required minlength="2">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cust-edit-email">Email Address (Read-only)</label>
+        <input id="cust-edit-email" name="email" class="input-control" type="email" readonly>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cust-edit-phone">Indian Mobile Number</label>
+        <input id="cust-edit-phone" name="phone" class="input-control" type="tel" required data-validate="indian-mobile">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cust-edit-notes">Internal Owner Notes</label>
+        <textarea id="cust-edit-notes" name="notes" class="textarea-control" rows="2" placeholder="Optional customer preference or note"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-cust-dialog="sm-customer-edit-dialog">Cancel</button>
+        <button type="submit" id="sm-cust-edit-submit" class="btn btn-primary btn-sm">Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sm-notif-send-dialog" class="orbit-dialog orbit-dialog-lg" aria-labelledby="sm-notif-send-title">
+    <div class="dialog-header">
+      <h2 id="sm-notif-send-title">Send Notification</h2>
+      <button type="button" class="dialog-close" data-close-notif-dialog="sm-notif-send-dialog" aria-label="Close Send Notification dialog">×</button>
+    </div>
+    <p class="hint">Broadcast a targeted announcement or alert stored in Cloud Firestore (`notifications`). Preview before sending.</p>
+    <div id="sm-notif-form-error" class="form-banner error" role="alert" hidden style="margin-block:var(--space-3);"></div>
+
+    <form id="sm-notif-send-form" novalidate style="display:grid;gap:var(--space-3);margin-block-start:var(--space-3);">
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="sm-notif-recipient-type">Recipient Audience</label>
+          <select id="sm-notif-recipient-type" name="recipientType" class="select-control" required></select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="sm-notif-category">Category</label>
+          <select id="sm-notif-category" name="category" class="select-control" required></select>
+        </div>
+      </div>
+
+      <div id="sm-notif-specific-wrap" class="field-group" hidden>
+        <label class="field-label" for="sm-notif-recipient-id">Select Customer or Employee</label>
+        <select id="sm-notif-recipient-id" name="recipientId" class="select-control"></select>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="sm-notif-title">Notification Title</label>
+        <input id="sm-notif-title" name="title" class="input-control" type="text" required minlength="3" placeholder="e.g., Weekend Single-Origin Pour-Over Special">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="sm-notif-message">Notification Message</label>
+        <textarea id="sm-notif-message" name="message" class="textarea-control" rows="3" required minlength="5" placeholder="Write the announcement or operational notice..."></textarea>
+      </div>
+
+      <div id="sm-notif-preview-card" class="card" hidden style="display:grid;gap:var(--space-2);background:var(--surface-sunken, rgba(0,0,0,0.03));"></div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close-notif-dialog="sm-notif-send-dialog">Cancel</button>
+        <button type="button" id="sm-notif-preview-btn" class="btn btn-secondary btn-sm">Preview Notification</button>
+        <button type="submit" id="sm-notif-submit-btn" class="btn btn-primary btn-sm">Send Notification</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

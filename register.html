@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("cafeorbit-color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>Customer Registration | CafeOrbit – Smart Cafe Management System</title>
+  <meta name="description" content="Create a CafeOrbit Customer account for table ordering and order tracking.">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script type="module" src="js/services/firebase.js"></script>
+  <script type="module" src="js/auth-page.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" hidden aria-hidden="true">
+    <symbol id="icon-orbit-logo" viewBox="0 0 32 32" fill="none">
+      <ellipse cx="16" cy="17" rx="12" ry="5.5" transform="rotate(-18 16 17)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M10.5 12h9v6a4.5 4.5 0 0 1-9 0v-6Z" fill="currentColor"/>
+      <path d="M19.5 13.5h2a2 2 0 0 1 0 4h-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="25" cy="9.5" r="2" fill="var(--icon-accent, currentColor)"/>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </symbol>
+    <symbol id="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 3l18 18"/>
+      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
+      <path d="M9.9 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a16.7 16.7 0 0 1-3.4 4.4"/>
+      <path d="M6.6 6.6A16.5 16.5 0 0 0 2 12s3.5 7 10 7a9.9 9.9 0 0 0 4.6-1.1"/>
+    </symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3Z"/>
+      <path d="M9.5 12.2l1.8 1.8 3.7-4"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5"/>
+    </symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+    </symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>
+    </symbol>
+    <symbol id="icon-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="12" rx="2"/>
+      <path d="M8 20h8M12 16v4"/>
+    </symbol>
+  </svg>
+
+  <a href="#register-heading" class="skip-link visually-hidden">Skip to registration form</a>
+
+  <header class="site-header" data-navbar>
+    <div class="header-inner">
+      <a class="site-logo" href="index.html">
+        <svg class="logo-mark" aria-hidden="true"><use href="#icon-orbit-logo"/></svg>
+        <span>CafeOrbit</span>
+        <span class="logo-tag">Smart Cafe</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+          aria-expanded="false"
+        >
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-menu"/></svg>
+          <span>Menu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="index.html#menu">Menu</a></li>
+          <li data-auth-guest><a href="login.html">Login</a></li>
+          <li class="nav-cta-item" data-auth-guest><a class="nav-cta-link" href="register.html" aria-current="page">Create Account</a></li>
+          <li class="nav-auth-user" data-auth-user hidden>
+            <span class="badge badge-neutral" data-auth-name></span>
+          </li>
+          <li class="nav-auth-user" data-auth-user hidden>
+            <button type="button" class="btn btn-secondary btn-sm" data-logout-btn>Logout</button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth-main">
+    <div class="auth-shell">
+      <aside class="auth-aside" aria-label="Customer Registration & Role Policy">
+        <div style="display:grid;gap:var(--space-3);">
+          <span class="eyebrow">Customer Registration</span>
+          <h2>Create your CafeOrbit guest profile.</h2>
+          <p>
+            Public sign-up is strictly for <strong>Customer (User)</strong> accounts so you can browse menus and track orders once cloud services are active.
+          </p>
+        </div>
+
+        <ul class="auth-aside-list" style="list-style:none;padding:0;margin:0;">
+          <li>
+            <svg aria-hidden="true"><use href="#icon-check"/></svg>
+            <span><strong>Customer (<code>/user</code>):</strong> Open self-registration here</span>
+          </li>
+          <li>
+            <svg aria-hidden="true"><use href="#icon-shield"/></svg>
+            <span><strong>Chef &amp; Cashier (<code>/chef</code>, <code>/cashier</code>):</strong> Authorized exclusively by the Super Master</span>
+          </li>
+          <li>
+            <svg aria-hidden="true"><use href="#icon-shield"/></svg>
+            <span><strong>Super Master (<code>/super-master</code>):</strong> Administrative provisioning only</span>
+          </li>
+        </ul>
+      </aside>
+
+      <section class="auth-panel" aria-labelledby="register-heading">
+        <div class="auth-heading-group">
+          <h1 id="register-heading" tabindex="-1">Create Customer Account</h1>
+          <p>Register with your name, email, and Indian mobile number.</p>
+        </div>
+
+        <div id="register-banner" class="form-banner" role="status" aria-live="polite"></div>
+        <div id="profile-recovery-wrap" hidden style="display:flex;justify-content:flex-start;">
+          <button type="button" class="btn btn-gold btn-sm" id="retry-profile-btn">Complete Profile Setup</button>
+        </div>
+
+        <form id="register-form" class="auth-form" method="post" action="#" novalidate>
+          <div class="field">
+            <label for="reg-name">Full name <span class="required-mark" aria-hidden="true">*</span></label>
+            <input
+              class="input-control"
+              type="text"
+              id="reg-name"
+              name="fullName"
+              autocomplete="name"
+              pattern="[\p{L}\.\- ']+"
+              minlength="2"
+              maxlength="100"
+              enterkeyhint="next"
+              data-error="reg-name-error"
+              required
+            >
+            <div id="reg-name-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span>
+              <span>Enter your full name (at least 2 letters).</span>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="reg-email">Email address <span class="required-mark" aria-hidden="true">*</span></label>
+              <span id="reg-email-hint" class="hint">Format: you@example.com</span>
+              <input
+                class="input-control"
+                type="email"
+                id="reg-email"
+                name="email"
+                autocomplete="username"
+                inputmode="email"
+                spellcheck="false"
+                enterkeyhint="next"
+                aria-describedby="reg-email-hint"
+                data-error="reg-email-error"
+                required
+              >
+              <div id="reg-email-error" class="error-msg">
+                <span role="img" aria-label="Error">!</span>
+                <span>Enter an email address in the format you@example.com.</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="reg-phone">Mobile number (India) <span class="required-mark" aria-hidden="true">*</span></label>
+              <span id="reg-phone-hint" class="hint">10 digits (e.g. +91 98765 43210)</span>
+              <input
+                class="input-control"
+                type="tel"
+                id="reg-phone"
+                name="phone"
+                autocomplete="tel"
+                inputmode="tel"
+                pattern="(?:\+?91[\-\s]?|0)?[6-9]\d{4}[\-\s]?\d{5}"
+                enterkeyhint="next"
+                aria-describedby="reg-phone-hint"
+                data-validate="indian-mobile"
+                data-error="reg-phone-error"
+                required
+              >
+              <div id="reg-phone-error" class="error-msg">
+                <span role="img" aria-label="Error">!</span>
+                <span>Enter a valid Indian mobile number starting with 6–9 (e.g. +91 98765 43210).</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="reg-password">Password <span class="required-mark" aria-hidden="true">*</span></label>
+            <ul id="reg-password-rules" class="rules-list">
+              <li>At least 8 characters</li>
+              <li>One uppercase letter</li>
+              <li>One lowercase letter</li>
+              <li>One number</li>
+              <li>One special character</li>
+            </ul>
+            <div class="password-wrap">
+              <input
+                class="input-control"
+                type="password"
+                id="reg-password"
+                name="newPassword"
+                autocomplete="new-password"
+                minlength="8"
+                pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[\W_]).{8,}"
+                enterkeyhint="next"
+                aria-describedby="reg-password-rules"
+                data-validate="strong-password"
+                data-error="reg-password-error"
+                required
+              >
+              <button
+                type="button"
+                class="password-toggle"
+                data-toggle-password="reg-password"
+                aria-pressed="false"
+                aria-label="Show password"
+              >
+                <svg class="icon-svg" data-eye-open aria-hidden="true"><use href="#icon-eye"/></svg>
+                <svg class="icon-svg" data-eye-closed hidden aria-hidden="true"><use href="#icon-eye-off"/></svg>
+              </button>
+            </div>
+            <div id="reg-password-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span>
+              <span>Password must meet all requirements listed above.</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="reg-confirm-password">Confirm password <span class="required-mark" aria-hidden="true">*</span></label>
+            <div class="password-wrap">
+              <input
+                class="input-control"
+                type="password"
+                id="reg-confirm-password"
+                name="confirmPassword"
+                autocomplete="new-password"
+                minlength="8"
+                enterkeyhint="done"
+                data-match-password="reg-password"
+                data-error="reg-confirm-error"
+                required
+              >
+              <button
+                type="button"
+                class="password-toggle"
+                data-toggle-password="reg-confirm-password"
+                aria-pressed="false"
+                aria-label="Show confirm password"
+              >
+                <svg class="icon-svg" data-eye-open aria-hidden="true"><use href="#icon-eye"/></svg>
+                <svg class="icon-svg" data-eye-closed hidden aria-hidden="true"><use href="#icon-eye-off"/></svg>
+              </button>
+            </div>
+            <div id="reg-confirm-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span>
+              <span>Passwords must match.</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="checkbox-row">
+              <input type="checkbox" id="reg-terms" name="terms" data-error="reg-terms-error" required>
+              <label for="reg-terms">I agree to CafeOrbit's terms and conditions and privacy policy.</label>
+            </div>
+            <div id="reg-terms-error" class="error-msg">
+              <span role="img" aria-label="Error">!</span>
+              <span>Please accept the terms and conditions to continue.</span>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create Account</button>
+        </form>
+
+        <p class="auth-switch">
+          Already have an account? <a href="login.html">Login</a>
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-bottom" style="margin-block-start:0;padding-block-start:0;border-block-start:0;align-items:center;">
+      <span>&copy; 2026 CafeOrbit – Smart Cafe Management System.</span>
+      <div class="theme-segmented" role="group" aria-label="Appearance">
+        <button type="button" class="theme-option" data-theme-value="system" aria-pressed="true">
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-monitor"/></svg>
+          <span>System</span>
+        </button>
+        <button type="button" class="theme-option" data-theme-value="light" aria-pressed="false">
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-sun"/></svg>
+          <span>Light</span>
+        </button>
+        <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="false">
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-moon"/></svg>
+          <span>Dark</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

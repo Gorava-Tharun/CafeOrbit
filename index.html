@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("cafeorbit-color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>CafeOrbit – Smart Cafe Management System</title>
+  <meta name="description" content="Explore CafeOrbit's handcrafted coffee, cold brews, teas, snacks, burgers, pizzas, and desserts.">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script type="module" src="js/services/firebase.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" hidden aria-hidden="true">
+    <symbol id="icon-orbit-logo" viewBox="0 0 32 32" fill="none">
+      <ellipse cx="16" cy="17" rx="12" ry="5.5" transform="rotate(-18 16 17)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M10.5 12h9v6a4.5 4.5 0 0 1-9 0v-6Z" fill="currentColor"/>
+      <path d="M19.5 13.5h2a2 2 0 0 1 0 4h-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="25" cy="9.5" r="2" fill="var(--icon-accent, currentColor)"/>
+    </symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M6 6l12 12M18 6L6 18"/>
+    </symbol>
+    <symbol id="icon-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14M13 6l6 6-6 6"/>
+    </symbol>
+    <symbol id="icon-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 7h12l1 13H5L6 7Z"/>
+      <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="7"/>
+      <path d="M20 20l-3.5-3.5"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5"/>
+    </symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 7v5l3.5 2"/>
+    </symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z"/>
+      <circle cx="12" cy="10" r="2.5"/>
+    </symbol>
+    <symbol id="icon-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="2"/>
+      <path d="M3 7l9 6 9-6"/>
+    </symbol>
+    <symbol id="icon-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/>
+    </symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+    </symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>
+    </symbol>
+    <symbol id="icon-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="12" rx="2"/>
+      <path d="M8 20h8M12 16v4"/>
+    </symbol>
+  </svg>
+
+  <a href="#main-heading" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header" data-navbar>
+    <div class="header-inner">
+      <a class="site-logo" href="index.html" data-cafe-logo-wrap>
+        <svg class="logo-mark" aria-hidden="true"><use href="#icon-orbit-logo"/></svg>
+        <span data-cafe-name>CafeOrbit</span>
+        <span class="logo-tag">Smart Cafe</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <button
+          class="cart-trigger-btn"
+          type="button"
+          data-open-cart
+          aria-label="Open temporary cart"
+        >
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-bag"/></svg>
+          <span class="cart-trigger-label">Cart</span>
+          <span id="header-cart-count" class="cart-count-badge" hidden>0</span>
+        </button>
+
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+          aria-expanded="false"
+        >
+          <svg class="icon-svg" aria-hidden="true"><use href="#icon-menu"/></svg>
+          <span>Menu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html" aria-current="page">Home</a></li>
+          <li><a href="#menu">Menu</a></li>
+          <li><a href="#about">About</a></li>
+          <li><a href="#contact">Contact</a></li>
+          <li data-auth-guest><a href="login.html">Login</a></li>
+          <li class="nav-cta-item" data-auth-guest><a class="nav-cta-link" href="register.html">Register</a></li>
+          <li class="nav-auth-user" data-auth-user hidden>
+            <span class="badge badge-neutral" data-auth-name></span>
+          </li>
+          <li class="nav-auth-user" data-auth-user hidden>
+            <button type="button" class="btn btn-secondary btn-sm" data-logout-btn>Logout</button>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <span class="eyebrow">CafeOrbit • Freshly Brewed Every Day</span>
+          <h1 id="main-heading" tabindex="-1">Artisan coffee, warm plates, and effortless cafe dining.</h1>
+          <p class="hero-lead" id="storefront-short-desc">
+            Discover handcrafted espresso, slow-steeped cold brews, spiced chai, wood-fired pizzas, and golden pastries—all curated inside <strong>CafeOrbit</strong>.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#menu">
+              <span>Explore Food Menu</span>
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-arrow-right"/></svg>
+            </a>
+            <a class="btn btn-gold" href="#offers">View Special Offers</a>
+            <a class="btn btn-secondary" href="login.html">Login</a>
+          </div>
+
+          <dl class="hero-stats">
+            <div>
+              <dt class="stat-label">Menu Categories</dt>
+              <dd class="stat-value">8 Collections</dd>
+            </div>
+            <div>
+              <dt class="stat-label">Fresh Sample Catalog</dt>
+              <dd class="stat-value">16 Dishes &amp; Drinks</dd>
+            </div>
+            <div>
+              <dt class="stat-label">Starting From</dt>
+              <dd class="stat-value">₹140</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-media-frame">
+            <img
+              src="assets/images/hero-cafe.jpg"
+              alt="Ceramic cappuccino with rosetta latte art on an oak cafe counter beside a brass espresso bar"
+              width="1200"
+              height="900"
+              fetchpriority="high"
+            >
+            <div class="hero-floating-card">
+              <div class="hero-floating-meta">
+                <span class="orbit-pulse-dot" aria-hidden="true"></span>
+                <div>
+                  <div class="hero-floating-title" id="storefront-hero-hours">Cafe Schedule Syncing...</div>
+                  <div class="hero-floating-sub" id="storefront-hero-sub">Live Cloud Firestore Menu &amp; Ordering Status</div>
+                </div>
+              </div>
+              <span class="badge badge-gold" id="storefront-open-badge">Checking Hours</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 Food Categories -->
+    <section id="categories" class="section section-tinted">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Explore By Craving</span>
+          <h2>Food &amp; Beverage Categories</h2>
+          <p>Choose any of our eight curated cafe collections below to jump straight to matching dishes and drinks.</p>
+        </div>
+
+        <div class="category-photo-grid" id="category-cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- Featured Food Section -->
+    <section id="featured" class="section">
+      <div class="container">
+        <div class="section-header-row">
+          <div class="section-header">
+            <span class="eyebrow">Chef &amp; Barista Highlights</span>
+            <h2>Featured Foods &amp; Brews</h2>
+            <p>Handpicked seasonal favorites prepared to order at our espresso bar and hot kitchen.</p>
+          </div>
+          <a class="btn btn-secondary" href="#menu">Browse Full Menu</a>
+        </div>
+
+        <div class="food-grid" id="featured-food-grid"></div>
+      </div>
+    </section>
+
+    <!-- Popular Items Section -->
+    <section id="popular" class="section section-tinted">
+      <div class="container">
+        <div class="section-header-row">
+          <div class="section-header">
+            <span class="eyebrow">Guest Favorites</span>
+            <h2>Popular Items</h2>
+            <p>Most loved beverages, burgers, pizzas, and pastries ordered by our cafe regulars.</p>
+          </div>
+          <button type="button" class="btn btn-gold" data-open-cart>
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-bag"/></svg>
+            <span>Open Temporary Cart</span>
+          </button>
+        </div>
+
+        <div class="food-grid" id="popular-food-grid"></div>
+      </div>
+    </section>
+
+    <!-- Special Offers Section -->
+    <section id="offers" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Special Offers</span>
+          <h2>Daily Cafe Combos &amp; Happy Hours</h2>
+          <p>Seasonal pairings crafted for morning brews, afternoon focus sessions, and evening table sharing.</p>
+        </div>
+
+        <div class="offers-grid" id="special-offers-grid"></div>
+      </div>
+    </section>
+
+    <!-- Dedicated Interactive Food Menu -->
+    <section id="menu" class="section section-tinted">
+      <div class="container">
+        <div class="section-header-row">
+          <div class="section-header">
+            <span class="eyebrow">Live CafeOrbit Menu</span>
+            <h2>Complete Food &amp; Drink Menu</h2>
+            <p>Browse live dishes published to Cloud Firestore, filter by category or Veg / Non-Veg / Egg preference, sort by price in Indian Rupees (₹), and preview items in your temporary cart.</p>
+          </div>
+          <button type="button" class="btn btn-secondary" data-open-cart>
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-bag"/></svg>
+            <span>View Temporary Cart</span>
+          </button>
+        </div>
+
+        <div id="menu-live-status" class="form-banner menu-live-banner" role="status" aria-live="polite" hidden></div>
+
+        <div class="menu-controls-panel">
+          <search>
+            <form class="menu-toolbar" id="menu-filter-form">
+              <div class="field menu-search-field">
+                <label for="menu-search">Search food by name</label>
+                <div class="search-input-wrap">
+                  <svg class="search-icon icon-svg" aria-hidden="true"><use href="#icon-search"/></svg>
+                  <input
+                    type="search"
+                    id="menu-search"
+                    class="input-control"
+                    placeholder="Search coffee, chai, burger, pizza..."
+                    autocomplete="off"
+                    spellcheck="false"
+                  >
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="menu-diet-filter">Food type</label>
+                <select id="menu-diet-filter" class="select-control">
+                  <option value="all">All (Veg, Non-Veg &amp; Egg)</option>
+                  <option value="veg">Vegetarian Only</option>
+                  <option value="non-veg">Non-Vegetarian Only</option>
+                  <option value="egg">Egg Only</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="menu-sort-select">Sort by price</label>
+                <select id="menu-sort-select" class="select-control">
+                  <option value="default">Featured Order</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                </select>
+              </div>
+
+              <div class="menu-reset-wrap">
+                <button type="button" class="btn btn-secondary" id="menu-reset-btn">Show All Items</button>
+              </div>
+            </form>
+          </search>
+
+          <div class="menu-pills-row">
+            <div class="filter-bar" id="menu-category-pills" role="group" aria-label="Filter menu by category"></div>
+            <p class="menu-results-summary" id="menu-results-summary" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="food-grid" id="full-menu-grid"></div>
+
+        <div id="menu-empty-state" class="card menu-empty-state" hidden>
+          <h3>No matching menu items found</h3>
+          <p>Try clearing your search term or switching category and Veg / Non-Veg filters.</p>
+          <button type="button" class="btn btn-primary" id="menu-empty-reset">Show All Food Items</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why Choose CafeOrbit -->
+    <section id="why-us" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Why Choose CafeOrbit</span>
+          <h2>Fresh ingredients, transparent craft, and calm table service.</h2>
+          <p>Every drink and kitchen plate is built around specialty sourcing and effortless digital ordering.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <span class="feature-num">01 / SINGLE-ORIGIN BEANS</span>
+            <h3>Small-Batch Roasted</h3>
+            <p>100% Indian &amp; specialty Arabica lots roasted weekly for balanced sweetness and zero bitterness.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-num">02 / MADE TO ORDER</span>
+            <h3>Fresh Kitchen Craft</h3>
+            <p>Stone-baked crusts, laminated croissants, and cold-pressed juices prepared fresh throughout the day.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-num">03 / CLEAR DIETARY TAGS</span>
+            <h3>Veg &amp; Non-Veg Clarity</h3>
+            <p>Every dish displays clear Veg/Non-Veg markers, transparent ₹ pricing, and live availability.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-num">04 / SMART CAFE ORBIT</span>
+            <h3>Unified Portal Platform</h3>
+            <p>Engineered to connect Guests, Chefs, Cashiers, and Cafe Owners inside one cohesive website.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- About CafeOrbit -->
+    <section id="about" class="section section-tinted">
+      <div class="container about-split">
+        <div class="about-photo">
+          <img
+            src="assets/images/menu-showcase.jpg"
+            alt="Overhead spread of pour-over coffee carafe, iced matcha latte, and almond croissant on travertine"
+            width="1200"
+            height="800"
+            loading="lazy"
+          >
+        </div>
+
+        <div class="about-copy">
+          <span class="eyebrow">About CafeOrbit</span>
+          <h2>Warm neighborhood hospitality powered by thoughtful web craft.</h2>
+          <p>
+            CafeOrbit brings together artisan coffee brewing and smart cafe operations in one unified web experience—giving guests effortless browsing while empowering owners, chefs, and cashiers.
+          </p>
+          <p>
+            From quick morning cortados to relaxed evening wood-fired pizzas, every interaction is designed for clarity, comfort, and accessibility across phones, tablets, and desktops.
+          </p>
+
+          <div class="about-pillars">
+            <div class="about-pillar">
+              <strong>8 Curated Categories</strong>
+              <span>Coffee, Chai, Cold Brews, Juices, Burgers, Pizza &amp; Bakery</span>
+            </div>
+            <div class="about-pillar">
+              <strong>Clear ₹ Pricing</strong>
+              <span>Instant search, Veg/Non-Veg filter &amp; price sorting</span>
+            </div>
+            <div class="about-pillar">
+              <strong>4 Role Foundations</strong>
+              <span><a href="dashboards.html">Explore Owner, Chef, Cashier &amp; User shells &rarr;</a></span>
+            </div>
+            <div class="about-pillar">
+              <strong>Pure Web Stack</strong>
+              <span>HTML5, CSS3 &amp; ES6+ JavaScript ready for future Firebase sync</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section id="contact" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Contact CafeOrbit</span>
+          <h2>Visit our coffee house or send us a message.</h2>
+          <p>Questions about table reservations, catering trays, or our menu? We would love to hear from you.</p>
+        </div>
+
+        <div class="contact-grid">
+          <div class="contact-info-card">
+            <div>
+              <h3 id="storefront-contact-title">CafeOrbit Roastery &amp; Lounge</h3>
+              <p>Drop in for a freshly pulled espresso, cold-pressed refresher, or warm sourdough tartine.</p>
+            </div>
+
+            <ul class="contact-details-list" style="list-style:none;padding:0;margin:0;">
+              <li class="contact-detail-item">
+                <svg aria-hidden="true"><use href="#icon-pin"/></svg>
+                <div>
+                  <span class="contact-detail-label">Address</span>
+                  <span id="storefront-address">248 Roastmaster Lane, Artisan District</span>
+                </div>
+              </li>
+              <li class="contact-detail-item">
+                <svg aria-hidden="true"><use href="#icon-clock"/></svg>
+                <div>
+                  <span class="contact-detail-label">Cafe Hours</span>
+                  <span id="storefront-hours">Checking live schedule...</span>
+                </div>
+              </li>
+              <li class="contact-detail-item">
+                <svg aria-hidden="true"><use href="#icon-phone"/></svg>
+                <div>
+                  <span class="contact-detail-label">Phone</span>
+                  <span id="storefront-phone">+91 98765 43210</span>
+                </div>
+              </li>
+              <li class="contact-detail-item">
+                <svg aria-hidden="true"><use href="#icon-mail"/></svg>
+                <div>
+                  <span class="contact-detail-label">Email</span>
+                  <span id="storefront-email">hello@cafeorbit.com</span>
+                </div>
+              </li>
+              <li class="contact-detail-item" id="storefront-website-row" hidden>
+                <svg aria-hidden="true"><use href="#icon-monitor"/></svg>
+                <div>
+                  <span class="contact-detail-label">Website</span>
+                  <a id="storefront-website-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="contact-form-card">
+            <div id="contact-banner" class="form-banner" role="status" aria-live="polite"></div>
+
+            <form id="contact-form" class="auth-form" method="post" action="#" novalidate>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label for="contact-name">Your name <span class="required-mark" aria-hidden="true">*</span></label>
+                  <input
+                    class="input-control"
+                    type="text"
+                    id="contact-name"
+                    name="contactName"
+                    autocomplete="name"
+                    minlength="2"
+                    data-error="contact-name-error"
+                    required
+                  >
+                  <div id="contact-name-error" class="error-msg">
+                    <span role="img" aria-label="Error">!</span>
+                    <span>Enter your name (at least 2 characters).</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="contact-email">Email address <span class="required-mark" aria-hidden="true">*</span></label>
+                  <input
+                    class="input-control"
+                    type="email"
+                    id="contact-email"
+                    name="contactEmail"
+                    autocomplete="email"
+                    spellcheck="false"
+                    data-error="contact-email-error"
+                    required
+                  >
+                  <div id="contact-email-error" class="error-msg">
+                    <span role="img" aria-label="Error">!</span>
+                    <span>Enter a valid email address.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="contact-topic">Inquiry topic</label>
+                <select class="select-control" id="contact-topic" name="topic">
+                  <option value="table">Table Inquiry &amp; Group Seating</option>
+                  <option value="menu">Menu &amp; Dietary Questions</option>
+                  <option value="demo">CafeOrbit Platform Walkthrough</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="contact-message">Message <span class="required-mark" aria-hidden="true">*</span></label>
+                <textarea
+                  class="textarea-control"
+                  id="contact-message"
+                  name="message"
+                  minlength="10"
+                  placeholder="How can we help you today?"
+                  data-error="contact-message-error"
+                  required
+                ></textarea>
+                <div id="contact-message-error" class="error-msg">
+                  <span role="img" aria-label="Error">!</span>
+                  <span>Please enter a message (at least 10 characters).</span>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="contact-submit">Send Message</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA Banner -->
+    <section class="section section-tinted">
+      <div class="container">
+        <div class="cta-banner">
+          <div class="cta-banner-copy">
+            <h2>Join CafeOrbit for faster ordering &amp; smart cafe service.</h2>
+            <p>Create your account or sign in to prepare your profile for upcoming cloud ordering and role dashboards.</p>
+          </div>
+          <div class="hero-actions" style="margin-block-start:0;">
+            <a class="btn btn-primary" href="register.html">Register</a>
+            <a class="btn btn-secondary" href="login.html">Login</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Food Details Modal (<dialog>) -->
+  <dialog id="food-details-dialog" class="orbit-dialog food-detail-dialog" aria-labelledby="detail-food-title" closedby="any">
+    <div class="dialog-header">
+      <h1 id="detail-food-title" class="food-detail-heading">Food Details</h1>
+      <button type="button" class="dialog-close" data-close-details aria-label="Close food details">
+        <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+
+    <div class="food-detail-media">
+      <img id="detail-food-image" src="assets/images/food-cortado.jpg" alt="" width="1200" height="900">
+    </div>
+
+    <div class="food-detail-badges">
+      <span id="detail-food-category" class="badge badge-neutral">Category</span>
+      <span id="detail-food-type"></span>
+      <span id="detail-food-availability"></span>
+    </div>
+
+    <div class="food-detail-price-row">
+      <span class="hint">Sample Menu Price</span>
+      <strong id="detail-food-price" class="food-detail-price">₹0</strong>
+    </div>
+
+    <p id="detail-food-description" class="food-detail-desc"></p>
+
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary btn-sm" data-close-details autofocus>Close</button>
+      <button type="button" class="btn btn-primary btn-sm" id="detail-add-cart-btn">Add to Cart</button>
+    </div>
+  </dialog>
+
+  <!-- Temporary Frontend Cart Drawer (<dialog>) -->
+  <dialog id="cart-dialog" class="orbit-dialog cart-drawer" aria-labelledby="cart-dialog-title" closedby="any">
+    <div class="cart-drawer-header">
+      <div>
+        <span class="badge badge-gold">Temporary Frontend Cart</span>
+        <h1 id="cart-dialog-title" class="cart-drawer-title">Your Order Preview</h1>
+      </div>
+      <button type="button" class="dialog-close" data-close-cart aria-label="Close cart drawer">
+        <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+
+    <p class="cart-demo-notice">
+      Temporary browser cart preview only — no orders are sent to the cafe and no payment is processed in this step.
+    </p>
+
+    <div class="cart-drawer-body">
+      <div id="cart-empty-state" class="cart-empty-state">
+        <p>Your temporary cart is currently empty.</p>
+        <p class="hint">Add available items from the menu to calculate your preview subtotal.</p>
+      </div>
+      <ul id="cart-items-list" class="cart-items-list"></ul>
+    </div>
+
+    <div class="cart-drawer-footer">
+      <div id="cart-checkout-banner" class="form-banner" role="status" aria-live="polite" hidden style="margin-block-end:var(--space-2);"></div>
+      <div class="field-group" style="margin-block-end:var(--space-2);">
+        <label class="field-label" for="cart-order-type">Order Type</label>
+        <select id="cart-order-type" class="select-control">
+          <option value="Counter Pickup">Counter Pickup</option>
+          <option value="Table Dine-In">Table Dine-In</option>
+        </select>
+      </div>
+      <div class="cart-summary-row">
+        <span>Total Items</span>
+        <strong id="cart-total-items">0</strong>
+      </div>
+      <div class="cart-summary-row cart-subtotal-row">
+        <span>Subtotal</span>
+        <strong id="cart-subtotal-value">₹0</strong>
+      </div>
+      <div class="cart-footer-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="cart-clear-btn">Clear Cart</button>
+        <button type="button" class="btn btn-primary btn-sm" id="cart-place-order-btn">Place Order</button>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="site-logo" href="index.html" data-cafe-logo-wrap>
+            <svg class="logo-mark" aria-hidden="true"><use href="#icon-orbit-logo"/></svg>
+            <span data-cafe-name>CafeOrbit</span>
+          </a>
+          <p class="footer-brand-copy">
+            Smart Cafe Management System—handcrafted cafe hospitality and unified web portals.
+          </p>
+        </div>
+
+        <div>
+          <h2 class="footer-heading">Explore</h2>
+          <ul class="footer-links" style="list-style:none;padding:0;margin:0;">
+            <li><a href="#categories">Food Categories</a></li>
+            <li><a href="#featured">Featured Foods</a></li>
+            <li><a href="#popular">Popular Items</a></li>
+            <li><a href="#offers">Special Offers</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 class="footer-heading">Cafe &amp; Portals</h2>
+          <ul class="footer-links" style="list-style:none;padding:0;margin:0;">
+            <li><a href="#menu">Full Menu</a></li>
+            <li><a href="#why-us">Why CafeOrbit</a></li>
+            <li><a href="#about">About Us</a></li>
+            <li><a href="dashboards.html">Dashboard Foundations</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 class="footer-heading">Account</h2>
+          <ul class="footer-links" style="list-style:none;padding:0;margin:0;">
+            <li><a href="login.html">Login</a></li>
+            <li><a href="register.html">Register</a></li>
+            <li><a href="#contact">Contact</a></li>
+          </ul>
+        </div>
+
+        <div class="theme-control">
+          <span class="footer-heading" id="theme-group-label">Appearance</span>
+          <div class="theme-segmented" role="group" aria-labelledby="theme-group-label">
+            <button type="button" class="theme-option" data-theme-value="system" aria-pressed="true">
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-monitor"/></svg>
+              <span>System</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-value="light" aria-pressed="false">
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-sun"/></svg>
+              <span>Light</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="false">
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-moon"/></svg>
+              <span>Dark</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span id="storefront-footer-copy">&copy; 2026 CafeOrbit – Smart Cafe Management System.</span>
+        <span>Built with Semantic HTML5, CSS3 &amp; ES6+ Modules.</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

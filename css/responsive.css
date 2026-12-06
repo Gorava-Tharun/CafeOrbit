@@ -1,0 +1,194 @@
+/* ==========================================================================
+   CafeOrbit Responsive & Adaptive Styles
+   Covers Desktop (>1200px), Laptop (961-1200px), Tablet (641-960px), Mobile (<=640px).
+   ========================================================================== */
+
+@layer components {
+  .roles-section {
+    container: roles-zone / inline-size;
+  }
+
+  /* Laptop & compact desktop */
+  @media (max-width: 1120px) {
+    .dashboard-panels {
+      grid-template-columns: 1fr;
+    }
+
+    .dashboard-topbar {
+      flex-wrap: wrap;
+      padding-block: 0.65rem;
+    }
+
+    .sm-header-search {
+      flex: 1 1 11rem;
+      min-inline-size: 8rem;
+    }
+
+    .footer-grid {
+      grid-template-columns: 1.3fr repeat(3, minmax(120px, 1fr));
+    }
+
+    .theme-control {
+      grid-column: 1 / -1;
+      justify-items: start;
+    }
+  }
+
+  /* Tablet */
+  @media (max-width: 960px) {
+    .hero-grid,
+    .about-split,
+    .contact-grid,
+    .auth-shell {
+      grid-template-columns: 1fr;
+    }
+
+    .menu-toolbar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .menu-search-field {
+      grid-column: 1 / -1;
+    }
+
+    .footer-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-shell {
+      grid-template-columns: 1fr;
+    }
+
+    .dashboard-sidebar {
+      position: fixed;
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: min(82dvw, var(--sidebar-width));
+      z-index: 60;
+      transform: translateX(-105%);
+      transition: transform var(--duration-base) var(--ease-out);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .dashboard-sidebar.is-open {
+      transform: translateX(0);
+    }
+
+    .sidebar-mobile-trigger {
+      display: inline-flex;
+    }
+
+    .sidebar-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background-color: rgb(22 16 12 / 0.45);
+      backdrop-filter: blur(2px);
+    }
+  }
+
+  /* Mobile */
+  @media (max-width: 640px) {
+    .hero-stats,
+    .form-grid-2,
+    .about-pillars,
+    .role-options-grid,
+    .footer-grid,
+    .menu-toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .cart-trigger-label {
+      display: none;
+    }
+
+    .cart-drawer {
+      border-radius: 0;
+    }
+
+    .hero-floating-card {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .logo-tag,
+    .profile-meta {
+      display: none;
+    }
+
+    .profile-chip {
+      padding: 0.25rem;
+    }
+
+    .sm-header-brand {
+      display: none;
+    }
+
+    .sm-header-search {
+      display: none;
+    }
+
+    .sm-orders-toolbar,
+    .sm-donut-wrap,
+    .sm-emp-toolbar,
+    .sm-emp-profile-grid,
+    .sm-menu-toolbar {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Coarse pointer / touch devices */
+  @media (pointer: coarse) {
+    .input-control,
+    .select-control,
+    .textarea-control,
+    .btn {
+      min-block-size: 50px;
+    }
+
+    .menu-button,
+    .site-menu a,
+    .sidebar-link {
+      min-block-size: 48px;
+    }
+  }
+
+  /* Reduced motion accessibility */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    .btn,
+    .role-card,
+    .category-card,
+    .category-photo-card,
+    .category-photo-media img,
+    .food-card,
+    .food-card-media img,
+    .cart-trigger-btn,
+    .input-control,
+    .select-control,
+    .textarea-control,
+    .role-radio-card,
+    .site-menu a,
+    .sidebar-link,
+    .dashboard-sidebar,
+    .orbit-toast {
+      transition: none;
+    }
+
+    .role-card:hover,
+    .category-card:hover,
+    .food-card:hover,
+    .food-card:hover .food-card-media img {
+      transform: none;
+    }
+
+    .spinner,
+    .skeleton,
+    .sm-skeleton-block {
+      animation: none;
+    }
+  }
+}

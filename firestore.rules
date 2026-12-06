@@ -1,0 +1,162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions relying strictly on verified Firebase Auth tokens & custom claims
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && request.auth.token.role == role;
+    }
+
+    function isSuperMaster() {
+      return hasRole('super_master');
+    }
+
+    function isChef() {
+      return hasRole('chef');
+    }
+
+    function isCashier() {
+      return hasRole('cashier');
+    }
+
+    function isStaff() {
+      return isSuperMaster() || isChef() || isCashier();
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 1. Users (Customer & Account Profiles)
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isSuperMaster();
+
+      // Customers may only self-create their own doc with the normal 'user' role
+      allow create: if isSelf(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.isActive == true
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.email is string
+        && request.resource.data.phone is string;
+
+      // Customers may only update safe personal profile fields; never role/uid/email/isActive
+      allow update: if (
+        isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone', 'photoURL', 'updatedAt'])
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+      ) || isSuperMaster();
+
+      allow delete: if isSuperMaster();
+    }
+
+    // 2. Employees (Chef & Cashier staff records managed by Super Master)
+    match /employees/{employeeId} {
+      allow read: if isSelf(employeeId) || isSuperMaster();
+      allow create, update, delete: if isSuperMaster();
+    }
+
+    // 3. Publicly browsable Menu & Categories (Owner-only writes)
+    match /menu/{itemId} {
+      allow read: if true;
+      allow create, update, delete: if isSuperMaster();
+    }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update, delete: if isSuperMaster();
+    }
+
+    // 4. Orders (Customers read/create their own; Chef/Cashier/Super Master manage fulfillment)
+    match /orders/{orderId} {
+      allow read: if isStaff() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0;
+
+      allow update: if isStaff();
+      allow delete: if isSuperMaster();
+    }
+
+    // 5. Owner-Only Operational Collections (Employees cannot access)
+    match /inventory/{itemId} {
+      allow read, write: if isSuperMaster();
+    }
+
+    match /inventoryTransactions/{txId} {
+      allow read, write: if isSuperMaster();
+    }
+
+    match /suppliers/{supplierId} {
+      allow read, write: if isSuperMaster();
+    }
+
+    // Cafe Settings: public displays ONLY safe storefront projection; staff read full defaults; owner writes both
+    match /cafeSettings/public {
+      allow read: if true;
+      allow write: if isSuperMaster();
+    }
+
+    match /cafeSettings/{settingId} {
+      allow read: if isStaff();
+      allow write: if isSuperMaster();
+    }
+
+    // 6. Billing & Payments (Cashier & Super Master manage; Customers read their own)
+    match /bills/{billId} {
+      allow read: if isCashier() || isSuperMaster()
+        || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create, update: if isCashier() || isSuperMaster();
+      allow delete: if isSuperMaster();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isCashier() || isSuperMaster()
+        || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create, update: if isCashier() || isSuperMaster();
+      allow delete: if isSuperMaster();
+    }
+
+    // 7. Notifications (Recipient, verified role, or authorized audience)
+    match /notifications/{notificationId} {
+      allow read: if isSuperMaster()
+        || (isSignedIn() && resource.data.recipientId == request.auth.uid)
+        || (isSignedIn() && resource.data.targetRole == request.auth.token.role)
+        || (isSignedIn() && resource.data.targetRole == 'all_employees' && isStaff())
+        || (isSignedIn() && resource.data.targetRole == 'all_customers');
+
+      allow update: if isSuperMaster()
+        || (
+          isSignedIn()
+          && resource.data.recipientId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readBy', 'readAt'])
+        )
+        || (
+          isSignedIn()
+          && (
+            resource.data.targetRole == request.auth.token.role
+            || (resource.data.targetRole == 'all_employees' && isStaff())
+            || resource.data.targetRole == 'all_customers'
+          )
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'readAt'])
+        );
+
+      allow create, delete: if isSuperMaster();
+    }
+
+    // Default deny for any unmatched path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

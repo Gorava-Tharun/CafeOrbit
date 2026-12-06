@@ -1,0 +1,57 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperMaster() {
+      return isSignedIn() && request.auth.token.role == 'super_master';
+    }
+
+    function isValidImage(maxBytes) {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= maxBytes
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Food images (public read, owner-only write, max 5 MB)
+    match /menu/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSuperMaster() && isValidImage(5 * 1024 * 1024);
+    }
+
+    // Category images (public read, owner-only write, max 5 MB)
+    match /categories/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSuperMaster() && isValidImage(5 * 1024 * 1024);
+    }
+
+    // Cafe branding assets (public read, owner-only write, max 5 MB)
+    match /branding/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSuperMaster() && isValidImage(5 * 1024 * 1024);
+    }
+
+    // Customer profile images (owner or self only, max 2 MB)
+    match /profiles/customers/{uid}/{allPaths=**} {
+      allow read: if isSuperMaster() || (isSignedIn() && request.auth.uid == uid);
+      allow write: if (isSuperMaster() || (isSignedIn() && request.auth.uid == uid))
+        && isValidImage(2 * 1024 * 1024);
+    }
+
+    // Employee profile images (owner or self read; owner write, max 2 MB)
+    match /profiles/employees/{uid}/{allPaths=**} {
+      allow read: if isSuperMaster() || (isSignedIn() && request.auth.uid == uid);
+      allow write: if isSuperMaster() && isValidImage(2 * 1024 * 1024);
+    }
+
+    // Default deny for all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
