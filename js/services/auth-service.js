@@ -189,6 +189,25 @@ export async function loginWithEmail({ email, password, remember = false }) {
     throw disabledErr;
   }
 
+  if (hasVerifiedClaim) {
+    try {
+      const { db, sdk: fsSdk } = await getFirebaseServices();
+      const empSnap = await fsSdk.firestore.getDoc(
+        fsSdk.firestore.doc(db, "employees", user.uid)
+      );
+      const empData = empSnap.exists() ? empSnap.data() : null;
+      const isOperationalStaff = verifiedRole !== USER_ROLES.USER && verifiedRole !== USER_ROLES.SUPER_MASTER;
+      if ((isOperationalStaff && !empData) || empData?.isActive === false) {
+        await sdk.auth.signOut(auth);
+        const empErr = new Error("This employee account is missing or deactivated. Contact the cafe administrator.");
+        empErr.code = "auth/user-disabled";
+        throw empErr;
+      }
+    } catch (empCheckErr) {
+      if (empCheckErr?.code === "auth/user-disabled") throw empCheckErr;
+    }
+  }
+
   return {
     user,
     profile,

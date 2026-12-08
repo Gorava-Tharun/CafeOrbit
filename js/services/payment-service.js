@@ -67,8 +67,13 @@ export async function recordAuthorizedPayment({ billId, method = "cash", transac
       throw err;
     }
 
-    const orderId = String(billData.orderId || "");
-    const resolvedPayId = `PAY-${orderId || billId}`;
+    const orderId = String(billData.orderId || "").trim();
+    if (!orderId) {
+      const err = new Error("Bill is missing its linked Order reference.");
+      err.code = "cafeorbit/validation-error";
+      throw err;
+    }
+    const resolvedPayId = `PAY-${orderId}`;
     const payRef = doc(db, COLLECTIONS.PAYMENTS, resolvedPayId);
     const existingPay = await tx.get(payRef);
     if (existingPay.exists() && String(existingPay.data()?.status || "") === "successful") {
@@ -102,6 +107,8 @@ export async function recordAuthorizedPayment({ billId, method = "cash", transac
       recordedBy: actorName,
       recordedByUid: session.user.uid,
       recordedByRole: session.role,
+      updatedByUid: session.user.uid,
+      updatedByRole: session.role,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -109,16 +116,18 @@ export async function recordAuthorizedPayment({ billId, method = "cash", transac
     tx.update(billRef, {
       paymentStatus: "paid",
       paymentMethod: "cash",
+      updatedByUid: session.user.uid,
+      updatedByRole: session.role,
       updatedAt: serverTimestamp(),
     });
 
-    if (orderId) {
-      tx.update(doc(db, COLLECTIONS.ORDERS, orderId), {
-        paymentStatus: "paid",
-        paymentMethod: "cash",
-        updatedAt: serverTimestamp(),
-      });
-    }
+    tx.update(doc(db, COLLECTIONS.ORDERS, orderId), {
+      paymentStatus: "paid",
+      paymentMethod: "cash",
+      updatedByUid: session.user.uid,
+      updatedByRole: session.role,
+      updatedAt: serverTimestamp(),
+    });
 
     return resolvedPayId;
   });
@@ -173,6 +182,8 @@ export async function recordCashRefund(paymentId, input) {
       refundedAmount: sanitized.nextRefundedTotal,
       refundHistory: [...existingHistory, entry],
       status: sanitized.nextPaymentStatus,
+      updatedByUid: session.user.uid,
+      updatedByRole: session.role,
       updatedAt: serverTimestamp(),
     });
 
@@ -180,12 +191,16 @@ export async function recordCashRefund(paymentId, input) {
       if (rawPay.billId) {
         tx.update(doc(db, COLLECTIONS.BILLS, rawPay.billId), {
           paymentStatus: "refunded",
+          updatedByUid: session.user.uid,
+          updatedByRole: session.role,
           updatedAt: serverTimestamp(),
         });
       }
       if (rawPay.orderId) {
         tx.update(doc(db, COLLECTIONS.ORDERS, rawPay.orderId), {
           paymentStatus: "refunded",
+          updatedByUid: session.user.uid,
+          updatedByRole: session.role,
           updatedAt: serverTimestamp(),
         });
       }

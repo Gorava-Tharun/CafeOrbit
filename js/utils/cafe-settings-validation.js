@@ -2,6 +2,7 @@ import { isSafeImageUrl } from "./menu-validation.js";
 
 export const SETTINGS_DOC_ID = "default";
 export const PUBLIC_SETTINGS_DOC_ID = "public";
+export const CHECKOUT_SETTINGS_DOC_ID = "checkout";
 
 export const DAYS_OF_WEEK = Object.freeze([
   { key: "monday", label: "Monday" },
@@ -230,6 +231,25 @@ export function extractPublicDisplaySettings(settings) {
     estimatedPrepMinutes: s.estimatedPrepMinutes,
     minOrderAmount: s.minOrderAmount,
     orderMessage: s.orderMessage,
+    hasSavedRecord: true,
+  };
+}
+
+/**
+ * Extracts non-sensitive checkout pricing rates (`taxEnabled`, `taxRate`,
+ * `defaultDiscountEnabled`, `defaultDiscountPercent`) into `cafeSettings/checkout`
+ * for signed-in customers without leaking GSTIN/contact info or taxRate into `public`.
+ */
+export function extractCustomerCheckoutPricing(settings) {
+  const s = normalizeCafeSettingsRecord(settings, { hasSavedRecord: true });
+  return {
+    currencyCode: s.currencyCode,
+    currencySymbol: s.currencySymbol,
+    taxEnabled: s.taxEnabled,
+    taxName: s.taxName,
+    taxRate: s.taxRate,
+    defaultDiscountEnabled: s.defaultDiscountEnabled,
+    defaultDiscountPercent: s.defaultDiscountPercent,
     hasSavedRecord: true,
   };
 }

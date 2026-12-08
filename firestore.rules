@@ -12,24 +12,111 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.get('role', '') == role;
     }
 
+    // Active-account guards:
+    // - Customers must have an existing `users/{uid}` document with `isActive == true`.
+    // - Operational employees (Chef & Cashier) MUST have an existing `employees/{uid}` doc with `isActive == true`.
+    // - Legacy Super Master exception ONLY: Super Master without an `employees/{uid}` doc is allowed unless explicitly deactivated there.
+    function isActiveCustomer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isActive', false) == true;
+    }
+
+    function isActiveAssignedEmployee() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/employees/$(request.auth.uid))
+        && get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.get('isActive', false) == true;
+    }
+
     function isSuperMaster() {
-      return hasRole('super_master');
+      return hasRole('super_master')
+        && (!exists(/databases/$(database)/documents/employees/$(request.auth.uid))
+          || get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.get('isActive', false) == true);
     }
 
     function isChef() {
-      return hasRole('chef');
+      return hasRole('chef') && isActiveAssignedEmployee();
     }
 
     function isCashier() {
-      return hasRole('cashier');
+      return hasRole('cashier') && isActiveAssignedEmployee();
     }
 
     function isStaff() {
       return isSuperMaster() || isChef() || isCashier();
     }
 
+    function isStaffClaim() {
+      return isSignedIn() && (request.auth.token.get('role', '') in ['super_master', 'chef', 'cashier']);
+    }
+
     function isSelf(uid) {
       return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function approxEq(a, b) {
+      return math.abs(a - b) <= 0.02;
+    }
+
+    function validItem(it) {
+      let m = get(/databases/$(database)/documents/menu/$(it.itemId)).data;
+      let v = it.get('variantLabel', '');
+      let d = m.get('discountPrice', 0);
+      let base = (d is number && d > 0 && d <= m.price) ? d : m.price;
+      return it is map
+        && it.itemId is string
+        && it.quantity is int && it.quantity > 0 && it.quantity <= 50
+        && math.abs(it.lineTotal - it.unitPrice * it.quantity) <= 0.02
+        && m.isAvailable == true
+        && m.get('isArchived', false) == false
+        && (
+          ('variantPriceMap' in m && m.variantPriceMap.size() > 0)
+            ? (v in m.variantPriceMap && m.variantPriceMap[v] >= 0 && math.abs(it.unitPrice - (base + m.variantPriceMap[v])) <= 0.02)
+            : (m.get('variants', []).size() == 0 && v == '' && math.abs(it.unitPrice - base) <= 0.02)
+        );
+    }
+
+    function validAllOrderItems() {
+      let its = request.resource.data.items;
+      return its.size() >= 1
+        && its.size() <= 4
+        && validItem(its[0])
+        && (its.size() < 2 || validItem(its[1]))
+        && (its.size() < 3 || validItem(its[2]))
+        && (its.size() < 4 || validItem(its[3]));
+    }
+
+    function sumOrderLineTotals() {
+      let its = request.resource.data.items;
+      return its[0].lineTotal
+        + (its.size() >= 2 ? its[1].lineTotal : 0.0)
+        + (its.size() >= 3 ? its[2].lineTotal : 0.0)
+        + (its.size() >= 4 ? its[3].lineTotal : 0.0);
+    }
+
+    function validCustomerCheckoutPricing() {
+      return exists(/databases/$(database)/documents/cafeSettings/checkout)
+        ? validCheckoutCfg(
+            request.resource.data,
+            get(/databases/$(database)/documents/cafeSettings/checkout).data
+          )
+        : (request.resource.data.discountAmount == 0 && request.resource.data.taxAmount == 0);
+    }
+
+    function validCheckoutCfg(data, cfg) {
+      return data.discountAmount >= 0
+        && data.discountAmount <= (
+          cfg.get('defaultDiscountEnabled', false) == true
+            ? (data.subtotal * cfg.get('defaultDiscountPercent', 0) / 100.0) + 0.02
+            : 0.0
+        )
+        && math.abs(
+          data.taxAmount - (
+            cfg.get('taxEnabled', false) == true
+              ? ((data.subtotal - data.discountAmount) * cfg.get('taxRate', 0) / 100.0)
+              : 0.0
+          )
+        ) <= 0.02;
     }
 
     // 1. Users (Customer & Account Profiles)
@@ -75,41 +162,71 @@ service cloud.firestore {
       allow create, update, delete: if isSuperMaster();
     }
 
-    // 4. Orders (Customers read/create their own; Chef/Cashier/Super Master manage strictly permitted transitions)
+    // 4. Orders
+    // - Every line item (1..4 items) and exact subtotal sum validated against live `menu`
+    // - Customers must have active `users/{uid}` profile; pricing bound to `cafeSettings/checkout`
+    // - POS (Cashier/Super Master) requires active employee record, max 50% discount, createdByUid bound
+    // - Shared kitchen queue: all active Chefs handle pending -> accepted -> preparing -> ready forward-only
     match /orders/{orderId} {
       allow read: if isStaff() || (isSignedIn() && resource.data.customerId == request.auth.uid);
 
       allow create: if isSignedIn()
-        && (
-          (request.resource.data.customerId == request.auth.uid
-            && request.resource.data.status == 'pending')
-          || ((isCashier() || isSuperMaster())
-            && request.resource.data.status in ['pending', 'accepted'])
-        )
+        && request.resource.data.keys().hasAll([
+          'orderId', 'orderNumber', 'customerId', 'items',
+          'subtotal', 'taxAmount', 'discountAmount', 'totalAmount',
+          'status', 'paymentStatus'
+        ])
         && request.resource.data.paymentStatus == 'pending'
         && request.resource.data.items is list
-        && request.resource.data.items.size() > 0
-        && request.resource.data.items.size() <= 50
         && request.resource.data.subtotal is number
-        && request.resource.data.subtotal >= 0
+        && request.resource.data.subtotal > 0
         && request.resource.data.taxAmount is number
         && request.resource.data.taxAmount >= 0
         && request.resource.data.discountAmount is number
         && request.resource.data.discountAmount >= 0
+        && request.resource.data.discountAmount <= request.resource.data.subtotal
         && request.resource.data.totalAmount is number
-        && request.resource.data.totalAmount >= 0;
+        && request.resource.data.totalAmount > 0
+        && approxEq(
+          request.resource.data.totalAmount,
+          request.resource.data.subtotal - request.resource.data.discountAmount + request.resource.data.taxAmount
+        )
+        && validAllOrderItems()
+        && math.abs(request.resource.data.subtotal - sumOrderLineTotals()) <= 0.02
+        && (
+          (
+            !isStaffClaim()
+            && isActiveCustomer()
+            && request.resource.data.customerId == request.auth.uid
+            && request.resource.data.status == 'pending'
+            && validCustomerCheckoutPricing()
+          ) || (
+            (isCashier() || isSuperMaster())
+            && request.resource.data.status in ['pending', 'accepted']
+            && request.resource.data.createdByUid == request.auth.uid
+            && request.resource.data.discountAmount <= (request.resource.data.subtotal * 0.50 + 0.02)
+          )
+        );
 
       allow update: if (
         isSuperMaster()
         && request.resource.data.customerId == resource.data.customerId
         && request.resource.data.totalAmount is number
         && request.resource.data.totalAmount >= 0
+        && request.resource.data.paymentStatus in ['pending', 'paid', 'partial', 'failed', 'refunded']
       ) || (
         isChef()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'statusNote', 'timeline', 'updatedByUid', 'updatedBy', 'updatedByRole', 'updatedAt'
         ])
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.updatedByRole == 'chef'
         && request.resource.data.status in ['accepted', 'preparing', 'ready']
+        && (
+          (resource.data.status == 'pending' && request.resource.data.status == 'accepted')
+          || (resource.data.status == 'accepted' && request.resource.data.status == 'preparing')
+          || (resource.data.status == 'preparing' && request.resource.data.status == 'ready')
+        )
       ) || (
         isCashier()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -117,13 +234,43 @@ service cloud.firestore {
           'updatedByUid', 'updatedBy', 'updatedByRole', 'completedAt', 'cancelledAt', 'updatedAt'
         ])
         && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.subtotal == resource.data.subtotal
+        && request.resource.data.taxAmount == resource.data.taxAmount
+        && request.resource.data.discountAmount == resource.data.discountAmount
         && request.resource.data.totalAmount == resource.data.totalAmount
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.updatedByRole == 'cashier'
+        && request.resource.data.paymentStatus in ['pending', 'paid', 'refunded']
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentMethod'])
+          || request.resource.data.paymentMethod in ['unpaid', 'cash']
+        )
+        && (
+          request.resource.data.status == resource.data.status
+          || (resource.data.status == 'pending' && request.resource.data.status == 'accepted')
+          || (resource.data.status == 'ready' && request.resource.data.status == 'completed')
+          || (resource.data.status in ['pending', 'accepted', 'preparing', 'ready'] && request.resource.data.status == 'cancelled')
+        )
+        && (
+          request.resource.data.paymentStatus == resource.data.paymentStatus
+          || (
+            request.resource.data.paymentStatus == 'paid'
+            && request.resource.data.get('paymentMethod', '') == 'cash'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + orderId)).data.status == 'successful'
+            && getAfter(/databases/$(database)/documents/bills/$('BILL-' + orderId)).data.paymentStatus == 'paid'
+          ) || (
+            request.resource.data.paymentStatus == 'refunded'
+            && resource.data.paymentStatus == 'paid'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + orderId)).data.status == 'refunded'
+            && getAfter(/databases/$(database)/documents/bills/$('BILL-' + orderId)).data.paymentStatus == 'refunded'
+          )
+        )
       );
 
       allow delete: if isSuperMaster();
     }
 
-    // 5. Owner-Only Operational Collections (Employees cannot access)
+    // 5. Owner-Only Operational Collections & Cafe Settings
     match /inventory/{itemId} {
       allow read, write: if isSuperMaster();
     }
@@ -136,9 +283,15 @@ service cloud.firestore {
       allow read, write: if isSuperMaster();
     }
 
-    // Cafe Settings: public displays ONLY safe storefront projection; staff read full defaults; owner writes both
+    // Storefront safe display settings (no taxRate/GSTIN)
     match /cafeSettings/public {
       allow read: if true;
+      allow write: if isSuperMaster();
+    }
+
+    // Authenticated customer checkout rates (taxEnabled, taxRate, defaultDiscountPercent; no GSTIN/contacts)
+    match /cafeSettings/checkout {
+      allow read: if isSignedIn();
       allow write: if isSuperMaster();
     }
 
@@ -147,31 +300,176 @@ service cloud.firestore {
       allow write: if isSuperMaster();
     }
 
-    // 6. Billing & Payments (Cashier & Super Master manage with numeric invariants; Customers read their own)
+    // 6. Billing & Payments (Strict match against Order totals, atomic settlement & immutable fields)
     match /bills/{billId} {
       allow read: if isCashier() || isSuperMaster()
         || (isSignedIn() && resource.data.customerId == request.auth.uid);
-      allow create, update: if (isCashier() || isSuperMaster())
+
+      allow create: if (isCashier() || isSuperMaster())
+        && request.resource.data.orderId is string
+        && billId == ('BILL-' + request.resource.data.orderId)
+        && request.resource.data.generatedByUid == request.auth.uid
+        && exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status != 'cancelled'
+        && request.resource.data.customerId == get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.customerId
         && request.resource.data.subtotal is number
-        && request.resource.data.subtotal >= 0
+        && approxEq(request.resource.data.subtotal, get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.subtotal)
+        && request.resource.data.discountAmount is number
+        && approxEq(request.resource.data.discountAmount, get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.discountAmount)
         && request.resource.data.taxAmount is number
-        && request.resource.data.taxAmount >= 0
+        && approxEq(request.resource.data.taxAmount, get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.taxAmount)
         && request.resource.data.finalPayableAmount is number
-        && request.resource.data.finalPayableAmount >= 0
-        && request.resource.data.paymentStatus in ['pending', 'paid', 'refunded'];
+        && approxEq(request.resource.data.finalPayableAmount, get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.totalAmount)
+        && approxEq(
+          request.resource.data.finalPayableAmount,
+          request.resource.data.subtotal - request.resource.data.discountAmount + request.resource.data.taxAmount
+        )
+        && (
+          (
+            request.resource.data.paymentStatus == 'pending'
+            && request.resource.data.paymentMethod == 'unpaid'
+          ) || (
+            request.resource.data.paymentStatus == 'paid'
+            && request.resource.data.paymentMethod == 'cash'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + request.resource.data.orderId)).data.status == 'successful'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + request.resource.data.orderId)).data.billId == billId
+            && approxEq(
+              getAfter(/databases/$(database)/documents/payments/$('PAY-' + request.resource.data.orderId)).data.amount,
+              request.resource.data.finalPayableAmount
+            )
+            && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.paymentStatus == 'paid'
+          )
+        );
+
+      allow update: if (
+        isSuperMaster()
+        && request.resource.data.billId == resource.data.billId
+        && request.resource.data.orderId == resource.data.orderId
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.subtotal is number && request.resource.data.subtotal >= 0
+        && request.resource.data.taxAmount is number && request.resource.data.taxAmount >= 0
+        && request.resource.data.finalPayableAmount is number && request.resource.data.finalPayableAmount >= 0
+        && request.resource.data.paymentStatus in ['pending', 'paid', 'refunded']
+      ) || (
+        isCashier()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'paymentStatus', 'paymentMethod', 'updatedByUid', 'updatedByRole', 'updatedAt'
+        ])
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.updatedByRole == 'cashier'
+        && request.resource.data.billId == resource.data.billId
+        && request.resource.data.orderId == resource.data.orderId
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.subtotal == resource.data.subtotal
+        && request.resource.data.discountAmount == resource.data.discountAmount
+        && request.resource.data.taxAmount == resource.data.taxAmount
+        && request.resource.data.finalPayableAmount == resource.data.finalPayableAmount
+        && (
+          (
+            resource.data.paymentStatus == 'pending'
+            && request.resource.data.paymentStatus == 'paid'
+            && request.resource.data.paymentMethod == 'cash'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + resource.data.orderId)).data.status == 'successful'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + resource.data.orderId)).data.billId == billId
+            && approxEq(
+              getAfter(/databases/$(database)/documents/payments/$('PAY-' + resource.data.orderId)).data.amount,
+              resource.data.finalPayableAmount
+            )
+            && getAfter(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.paymentStatus == 'paid'
+          ) || (
+            resource.data.paymentStatus == 'paid'
+            && request.resource.data.paymentStatus == 'refunded'
+            && getAfter(/databases/$(database)/documents/payments/$('PAY-' + resource.data.orderId)).data.status == 'refunded'
+            && getAfter(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.paymentStatus == 'refunded'
+          )
+        )
+      );
+
       allow delete: if isSuperMaster();
     }
 
     match /payments/{paymentId} {
       allow read: if isCashier() || isSuperMaster()
         || (isSignedIn() && resource.data.customerId == request.auth.uid);
-      allow create, update: if (isCashier() || isSuperMaster())
+
+      allow create: if (isCashier() || isSuperMaster())
+        && request.resource.data.orderId is string
+        && paymentId == ('PAY-' + request.resource.data.orderId)
+        && request.resource.data.billId == ('BILL-' + request.resource.data.orderId)
+        && request.resource.data.recordedByUid == request.auth.uid
+        && request.resource.data.recordedByRole == request.auth.token.get('role', '')
+        && request.resource.data.method == 'cash'
+        && request.resource.data.status == 'successful'
+        && request.resource.data.refundedAmount == 0
         && request.resource.data.amount is number
         && request.resource.data.amount >= 0
+        && existsAfter(/databases/$(database)/documents/bills/$(request.resource.data.billId))
+        && getAfter(/databases/$(database)/documents/bills/$(request.resource.data.billId)).data.paymentStatus == 'paid'
+        && getAfter(/databases/$(database)/documents/bills/$(request.resource.data.billId)).data.customerId == request.resource.data.customerId
+        && approxEq(
+          request.resource.data.amount,
+          getAfter(/databases/$(database)/documents/bills/$(request.resource.data.billId)).data.finalPayableAmount
+        )
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.paymentStatus == 'paid';
+
+      allow update: if (
+        isSuperMaster()
+        && request.resource.data.paymentId == resource.data.paymentId
+        && request.resource.data.orderId == resource.data.orderId
+        && request.resource.data.billId == resource.data.billId
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.amount == resource.data.amount
         && request.resource.data.refundedAmount is number
-        && request.resource.data.refundedAmount >= 0
-        && request.resource.data.refundedAmount <= request.resource.data.amount
-        && request.resource.data.status in ['successful', 'pending', 'failed', 'refunded'];
+        && request.resource.data.refundedAmount >= resource.data.refundedAmount
+        && request.resource.data.refundedAmount <= resource.data.amount
+        && request.resource.data.status in ['successful', 'pending', 'failed', 'refunded']
+      ) || (
+        isCashier()
+        && request.resource.data.paymentId == resource.data.paymentId
+        && request.resource.data.orderId == resource.data.orderId
+        && request.resource.data.billId == resource.data.billId
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.method == 'cash'
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.updatedByRole == 'cashier'
+        && (
+          (
+            resource.data.status == 'successful'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'refundedAmount', 'refundHistory', 'status', 'updatedByUid', 'updatedByRole', 'updatedAt'
+            ])
+            && request.resource.data.refundHistory is list
+            && request.resource.data.refundHistory.size() == resource.data.get('refundHistory', []).size() + 1
+            && request.resource.data.refundedAmount > resource.data.refundedAmount
+            && request.resource.data.refundedAmount <= resource.data.amount
+            && (
+              (
+                approxEq(request.resource.data.refundedAmount, resource.data.amount)
+                && request.resource.data.status == 'refunded'
+                && getAfter(/databases/$(database)/documents/bills/$(resource.data.billId)).data.paymentStatus == 'refunded'
+                && getAfter(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.paymentStatus == 'refunded'
+              ) || (
+                request.resource.data.refundedAmount < resource.data.amount
+                && request.resource.data.status == 'successful'
+              )
+            )
+          ) || (
+            resource.data.status in ['pending', 'failed']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'paymentId', 'orderId', 'orderNumber', 'billId', 'billNumber',
+              'customerId', 'customerName', 'amount', 'refundedAmount', 'refundHistory',
+              'method', 'status', 'transactionRef', 'recordedBy', 'recordedByUid',
+              'recordedByRole', 'updatedByUid', 'updatedByRole', 'createdAt', 'updatedAt'
+            ])
+            && request.resource.data.status == 'successful'
+            && request.resource.data.refundedAmount == 0
+            && getAfter(/databases/$(database)/documents/bills/$(resource.data.billId)).data.paymentStatus == 'paid'
+            && getAfter(/databases/$(database)/documents/orders/$(resource.data.orderId)).data.paymentStatus == 'paid'
+          )
+        )
+      );
+
       allow delete: if isSuperMaster();
     }
 
@@ -181,7 +479,7 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.recipientId == request.auth.uid)
         || (isSignedIn() && resource.data.targetRole == request.auth.token.get('role', ''))
         || (isSignedIn() && resource.data.targetRole == 'all_employees' && isStaff())
-        || (isSignedIn() && resource.data.targetRole == 'all_customers' && !isStaff());
+        || (isSignedIn() && resource.data.targetRole == 'all_customers' && !isStaffClaim());
 
       allow update: if isSuperMaster()
         || (
@@ -194,7 +492,7 @@ service cloud.firestore {
           && (
             resource.data.targetRole == request.auth.token.get('role', '')
             || (resource.data.targetRole == 'all_employees' && isStaff())
-            || (resource.data.targetRole == 'all_customers' && !isStaff())
+            || (resource.data.targetRole == 'all_customers' && !isStaffClaim())
           )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'readAt'])
           && request.resource.data.readBy is list

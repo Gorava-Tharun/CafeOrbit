@@ -110,6 +110,23 @@ export async function generateBillFromOrder(
       throw err;
     }
 
+    // Bind Bill figures to the order's validated subtotal, discount, tax, and total
+    // when those authorized fields exist on the order document.
+    const hasValidatedOrderPricing =
+      Number.isFinite(Number(orderRaw.subtotal)) &&
+      Number.isFinite(Number(orderRaw.discountAmount)) &&
+      Number.isFinite(Number(orderRaw.taxAmount)) &&
+      Number.isFinite(Number(orderRaw.totalAmount)) &&
+      Math.abs(
+        Number(orderRaw.totalAmount) -
+          (Number(orderRaw.subtotal) - Number(orderRaw.discountAmount) + Number(orderRaw.taxAmount))
+      ) <= 0.02;
+
+    const billSubtotal = hasValidatedOrderPricing ? Number(orderRaw.subtotal) : breakdown.subtotal;
+    const billDiscount = hasValidatedOrderPricing ? Number(orderRaw.discountAmount) : breakdown.discountAmount;
+    const billTax = hasValidatedOrderPricing ? Number(orderRaw.taxAmount) : breakdown.taxAmount;
+    const billTotal = hasValidatedOrderPricing ? Number(orderRaw.totalAmount) : breakdown.finalPayableAmount;
+
     const paymentStatus = isCashSettlement ? "paid" : "pending";
     const storedMethod = isCashSettlement ? "cash" : "unpaid";
 
@@ -133,11 +150,11 @@ export async function generateBillFromOrder(
       taxName: breakdown.taxName || cafeSettings.taxName || "Tax",
       billFooterMessage: cafeSettings.billFooterMessage || "",
       items: order.items,
-      subtotal: breakdown.subtotal,
-      discountAmount: breakdown.discountAmount,
+      subtotal: billSubtotal,
+      discountAmount: billDiscount,
       taxRate: breakdown.taxRate,
-      taxAmount: breakdown.taxAmount,
-      finalPayableAmount: breakdown.finalPayableAmount,
+      taxAmount: billTax,
+      finalPayableAmount: billTotal,
       paymentStatus,
       paymentMethod: storedMethod,
       generatedBy: actorName,
@@ -159,7 +176,7 @@ export async function generateBillFromOrder(
         orderNumber: billRecord.orderNumber,
         customerId: order.customerId,
         customerName: order.customerName,
-        amount: breakdown.finalPayableAmount,
+        amount: billTotal,
         refundedAmount: 0,
         refundHistory: [],
         method: "cash",
@@ -174,6 +191,8 @@ export async function generateBillFromOrder(
       tx.update(orderRef, {
         paymentStatus: "paid",
         paymentMethod: "cash",
+        updatedByUid: session.user.uid,
+        updatedByRole: session.role,
         updatedAt: serverTimestamp(),
       });
     }

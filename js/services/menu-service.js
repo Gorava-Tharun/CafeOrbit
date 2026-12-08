@@ -283,6 +283,8 @@ export async function saveMenuItemRecord(
       isAvailable: data.isAvailable,
       isFeatured: data.isFeatured,
       isBestseller: data.isBestseller,
+      variants: data.variants,
+      variantPriceMap: data.variantPriceMap,
       updatedAt: serverTimestamp(),
     };
     await updateDoc(docRef, patch);
@@ -303,6 +305,8 @@ export async function saveMenuItemRecord(
     isAvailable: data.isAvailable,
     isFeatured: data.isFeatured,
     isBestseller: data.isBestseller,
+    variants: data.variants,
+    variantPriceMap: data.variantPriceMap,
     isArchived: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

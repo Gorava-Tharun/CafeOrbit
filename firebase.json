@@ -12,6 +12,7 @@
       "firebase.json",
       "firestore.rules",
       "storage.rules",
+      "scripts/**",
       "**/.*"
     ]
   }

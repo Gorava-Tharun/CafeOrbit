@@ -195,6 +195,8 @@ export function validateMenuItemDraft(
   const isAvailable = input?.isAvailable !== false;
   const isFeatured = Boolean(input?.isFeatured);
   const isBestseller = Boolean(input?.isBestseller);
+  const variants = normalizeVariants(input?.variants);
+  const variantPriceMap = buildVariantPriceMap(variants);
 
   if (name.length < 2) {
     errors.name = "Item name is required (at least 2 characters).";
@@ -278,18 +280,42 @@ export function validateMenuItemDraft(
       isAvailable,
       isFeatured,
       isBestseller,
+      variants,
+      variantPriceMap,
     },
   };
 }
 
-export function normalizeVariants(rawVariants) {
-  if (!Array.isArray(rawVariants)) return [];
-  return rawVariants
-    .map((v) => ({
-      label: String(v?.label || v?.name || "").trim(),
-      priceDelta: Number(v?.priceDelta ?? 0) || 0,
-    }))
-    .filter((v) => v.label.length > 0 && Number.isFinite(v.priceDelta) && v.priceDelta >= 0);
+export function normalizeVariants(rawVariants, rawVariantPriceMap = null) {
+  if (Array.isArray(rawVariants) && rawVariants.length > 0) {
+    return rawVariants
+      .map((v) => ({
+        label: String(v?.label || v?.name || "").trim(),
+        priceDelta: Number(v?.priceDelta ?? 0) || 0,
+      }))
+      .filter((v) => v.label.length > 0 && Number.isFinite(v.priceDelta) && v.priceDelta >= 0);
+  }
+  if (rawVariantPriceMap && typeof rawVariantPriceMap === "object" && !Array.isArray(rawVariantPriceMap)) {
+    return Object.entries(rawVariantPriceMap)
+      .map(([label, priceDelta]) => ({
+        label: String(label || "").trim(),
+        priceDelta: Number(priceDelta ?? 0) || 0,
+      }))
+      .filter((v) => v.label.length > 0 && Number.isFinite(v.priceDelta) && v.priceDelta >= 0);
+  }
+  return [];
+}
+
+/**
+ * Builds an O(1) `{ [variantLabel]: priceDelta }` map stored on `menu/{itemId}`
+ * so Firestore Security Rules can verify exact variant surcharges without array loops.
+ */
+export function buildVariantPriceMap(variants = []) {
+  const map = {};
+  for (const v of normalizeVariants(variants)) {
+    map[v.label] = Number(v.priceDelta.toFixed(2));
+  }
+  return map;
 }
 
 export function effectiveItemPrice(item, variantLabel = "") {
@@ -301,6 +327,51 @@ export function effectiveItemPrice(item, variantLabel = "") {
   if (!cleanVariant || !Array.isArray(item?.variants)) return base;
   const matched = item.variants.find((v) => v.label === cleanVariant);
   return matched ? Number((base + matched.priceDelta).toFixed(2)) : base;
+}
+
+/**
+ * Strictly resolves the authorized unit price and variant for checkout/POS.
+ * Rejects missing variants when variants exist, fake variant labels, and
+ * items whose `variants` list is not mirrored in `variantPriceMap`.
+ */
+export function resolveAuthoritativeItemPrice(item, variantLabel = "") {
+  const cleanVariant = String(variantLabel || "").trim();
+  const variants = Array.isArray(item?.variants) ? item.variants : [];
+  if (variants.length === 0) {
+    if (cleanVariant) {
+      return {
+        valid: false,
+        reason: "fabricated-variant",
+        error: `Item "${item?.name || item?.itemId}" does not support variants.`,
+      };
+    }
+    return {
+      valid: true,
+      variantLabel: "",
+      unitPrice: effectiveItemPrice(item, ""),
+    };
+  }
+
+  if (!cleanVariant) {
+    return {
+      valid: false,
+      reason: "missing-variant",
+      error: `Please select a valid variant for "${item?.name || item?.itemId}".`,
+    };
+  }
+  const matched = variants.find((v) => v.label === cleanVariant);
+  if (!matched) {
+    return {
+      valid: false,
+      reason: "invalid-variant",
+      error: `Selected variant "${cleanVariant}" is invalid for "${item?.name || item?.itemId}".`,
+    };
+  }
+  return {
+    valid: true,
+    variantLabel: matched.label,
+    unitPrice: effectiveItemPrice(item, matched.label),
+  };
 }
 
 /**
@@ -316,7 +387,8 @@ export function normalizeCatalogItem(docData) {
       ? Number(rawDiscount)
       : null;
   const foodType = FOOD_TYPES.includes(docData?.foodType) ? docData.foodType : "Vegetarian";
-  const variants = normalizeVariants(docData?.variants);
+  const variants = normalizeVariants(docData?.variants, docData?.variantPriceMap);
+  const variantPriceMap = buildVariantPriceMap(variants);
   const dietShort =
     foodType === "Non-Vegetarian" ? "Non-Veg" : foodType === "Egg" ? "Egg" : "Veg";
   const prepMins = Number(docData?.preparationTime) || 5;
@@ -341,6 +413,7 @@ export function normalizeCatalogItem(docData) {
     regularPrice,
     discountPrice,
     variants,
+    variantPriceMap,
     foodType,
     type: dietShort,
     preparationTime: prepMins,

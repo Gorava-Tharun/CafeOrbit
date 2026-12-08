@@ -2,12 +2,16 @@ import { getFirebaseServices, isFirebaseConfigured } from "./firebase.js";
 import { COLLECTIONS } from "./firestore-service.js";
 import { getVerifiedSession } from "./auth-service.js";
 import { triggerVerifiedEventNotification } from "./notification-service.js";
-import { loadPublicDisplaySettings } from "./cafe-settings-service.js";
+import {
+  loadCustomerCheckoutPricing,
+  loadPublicDisplaySettings,
+} from "./cafe-settings-service.js";
 import { evaluateCustomerOrderingAvailability } from "../utils/cafe-settings-validation.js";
+import { computeBillBreakdownFromOrder } from "../utils/billing-validation.js";
 import { USER_ROLES } from "../utils/constants.js";
 import {
-  effectiveItemPrice,
   normalizeCatalogItem,
+  resolveAuthoritativeItemPrice,
 } from "../utils/menu-validation.js";
 import {
   canTransitionOrderStatus,
@@ -21,6 +25,14 @@ import {
  * & checkout verification. Left null until Cloud Functions are deployed.
  */
 export const ORDER_CHECKOUT_BACKEND_URL = null;
+
+/**
+ * Maximum distinct line items enforced by Cloud Firestore Security Rules when
+ * no trusted backend Cloud Function (`ORDER_CHECKOUT_BACKEND_URL`) is active,
+ * ensuring every single item's price/availability and subtotal sum are verified
+ * server-side within Firestore Rules' document-read and AST evaluation limits.
+ */
+export const MAX_RULE_VERIFIED_ORDER_ITEMS = 4;
 
 async function assertStaffRole(allowedRoles) {
   const session = await getVerifiedSession(true);
@@ -51,26 +63,41 @@ async function resolveAuthoritativeCartItems(db, sdk, cartEntries = []) {
   });
 
   const authoritativeItems = [];
+  const maxItems = ORDER_CHECKOUT_BACKEND_URL ? 50 : MAX_RULE_VERIFIED_ORDER_ITEMS;
+  if (cartEntries.length > maxItems) {
+    const err = new Error(
+      `Orders are limited to ${maxItems} distinct menu items per checkout without a backend checkout service. Please split larger orders.`
+    );
+    err.code = "cafeorbit/item-limit-exceeded";
+    throw err;
+  }
   for (const entry of cartEntries) {
+    if (authoritativeItems.length >= maxItems) {
+      const err = new Error(`An order can contain at most ${maxItems} distinct line items.`);
+      err.code = "cafeorbit/validation-error";
+      throw err;
+    }
     const product = liveMenuMap.get(entry?.id);
     const qty = Number(entry?.qty);
-    if (!product || !Number.isInteger(qty) || qty <= 0) {
+    if (!product || !Number.isInteger(qty) || qty <= 0 || qty > 50) {
       const err = new Error(
-        `One or more items in your cart are unavailable or missing in Cloud Firestore.`
+        `One or more items in your cart are unavailable or exceed item quantity limits in Cloud Firestore.`
       );
       err.code = "cafeorbit/unavailable-cart-item";
       throw err;
     }
-    const variantLabel = String(entry?.variantLabel || "").trim();
-    const matchedVariant = variantLabel && Array.isArray(product.variants)
-      ? product.variants.find((v) => v.label === variantLabel)
-      : null;
-    const unitPrice = effectiveItemPrice(product, matchedVariant?.label || "");
-    const displayName = matchedVariant ? `${product.name} (${matchedVariant.label})` : product.name;
+    const priceCheck = resolveAuthoritativeItemPrice(product, entry?.variantLabel || "");
+    if (!priceCheck.valid) {
+      const err = new Error(priceCheck.error || "Invalid item variant selected.");
+      err.code = "cafeorbit/invalid-variant";
+      throw err;
+    }
+    const { unitPrice, variantLabel } = priceCheck;
+    const displayName = variantLabel ? `${product.name} (${variantLabel})` : product.name;
     authoritativeItems.push({
       itemId: product.itemId,
       name: displayName,
-      variantLabel: matchedVariant?.label || "",
+      variantLabel,
       quantity: qty,
       unitPrice,
       lineTotal: Number((unitPrice * qty).toFixed(2)),
@@ -109,6 +136,11 @@ export async function placeCustomerOrderFromCart(
     err.code = "cafeorbit/account-disabled";
     throw err;
   }
+  if (!session.profile || session.profile.isActive !== true) {
+    const err = new Error("An active customer profile is required before placing an order.");
+    err.code = "cafeorbit/profile-required";
+    throw err;
+  }
 
   const { db, sdk } = await getFirebaseServices();
   const {
@@ -120,7 +152,10 @@ export async function placeCustomerOrderFromCart(
   const { authoritativeItems, subtotal } = await resolveAuthoritativeCartItems(db, sdk, cartEntries);
 
   // Enforce saved Cafe Order Settings (`orderingEnabled`, `acceptingOrders`, open hours, `minOrderAmount`)
-  const publicSettings = await loadPublicDisplaySettings();
+  const [publicSettings, checkoutPricing] = await Promise.all([
+    loadPublicDisplaySettings(),
+    loadCustomerCheckoutPricing(),
+  ]);
   const orderingAvailability = evaluateCustomerOrderingAvailability(publicSettings, subtotal);
   if (!orderingAvailability.canOrder) {
     const err = new Error(orderingAvailability.message || "Ordering is currently unavailable.");
@@ -128,9 +163,11 @@ export async function placeCustomerOrderFromCart(
     throw err;
   }
 
-  const taxAmount = 0;
-  const discountAmount = 0;
-  const totalAmount = Number((subtotal + taxAmount - discountAmount).toFixed(2));
+  const pricingBreakdown = computeBillBreakdownFromOrder(
+    { items: authoritativeItems, discountAmount: 0 },
+    checkoutPricing
+  );
+  const { discountAmount, taxAmount, finalPayableAmount: totalAmount } = pricingBreakdown;
 
   // Idempotent order ID prevents duplicate order writes if the user double-clicks
   const cleanToken = String(submissionToken || `${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -211,8 +248,9 @@ export async function createCashierPosOrder(
   } = {}
 ) {
   const session = await assertStaffRole([USER_ROLES.CASHIER, USER_ROLES.SUPER_MASTER]);
-  if (!Array.isArray(cartEntries) || cartEntries.length === 0 || cartEntries.length > 50) {
-    const err = new Error("POS cart must include between 1 and 50 menu items.");
+  const maxItems = ORDER_CHECKOUT_BACKEND_URL ? 50 : MAX_RULE_VERIFIED_ORDER_ITEMS;
+  if (!Array.isArray(cartEntries) || cartEntries.length === 0 || cartEntries.length > maxItems) {
+    const err = new Error(`POS cart must include between 1 and ${maxItems} menu items.`);
     err.code = "cafeorbit/validation-error";
     throw err;
   }
@@ -392,7 +430,7 @@ export async function updateOrderStatusRecord(orderId, nextStatus, { note = "" }
  * for authorized Cashier / Super Master accounts.
  */
 export async function updateOrderPaymentStatusRecord(orderId, nextPaymentStatus) {
-  const session = await assertStaffRole([USER_ROLES.SUPER_MASTER, USER_ROLES.CASHIER]);
+  const session = await assertStaffRole([USER_ROLES.SUPER_MASTER]);
   const normalized = String(nextPaymentStatus || "").trim().toLowerCase();
   if (!validatePaymentStatusValue(normalized)) {
     const err = new Error(`Invalid payment status: ${nextPaymentStatus}`);
@@ -405,6 +443,7 @@ export async function updateOrderPaymentStatusRecord(orderId, nextPaymentStatus)
   await updateDoc(doc(db, COLLECTIONS.ORDERS, orderId), {
     paymentStatus: normalized,
     updatedByUid: session.user.uid,
+    updatedByRole: session.role,
     updatedAt: serverTimestamp(),
   });
 }

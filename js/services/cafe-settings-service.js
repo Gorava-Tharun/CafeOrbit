@@ -8,9 +8,11 @@ import {
   uploadCafeImage,
 } from "./storage-service.js";
 import {
+  CHECKOUT_SETTINGS_DOC_ID,
   PUBLIC_SETTINGS_DOC_ID,
   SETTINGS_DOC_ID,
   emptyCafeSettingsTemplate,
+  extractCustomerCheckoutPricing,
   extractPublicDisplaySettings,
   normalizeCafeSettingsRecord,
   validateCafeSettingsDraft,
@@ -60,6 +62,7 @@ export async function saveCafeSettingsRecord(draft) {
 
   const fullRef = doc(db, COLLECTIONS.CAFE_SETTINGS, SETTINGS_DOC_ID);
   const publicRef = doc(db, COLLECTIONS.CAFE_SETTINGS, PUBLIC_SETTINGS_DOC_ID);
+  const checkoutRef = doc(db, COLLECTIONS.CAFE_SETTINGS, CHECKOUT_SETTINGS_DOC_ID);
 
   const fullPayload = {
     ...validation.sanitized,
@@ -73,9 +76,15 @@ export async function saveCafeSettingsRecord(draft) {
     updatedAt: serverTimestamp(),
   };
 
+  const checkoutPayload = {
+    ...extractCustomerCheckoutPricing(validation.sanitized),
+    updatedAt: serverTimestamp(),
+  };
+
   const batch = writeBatch(db);
   batch.set(fullRef, fullPayload, { merge: true });
   batch.set(publicRef, publicPayload, { merge: true });
+  batch.set(checkoutRef, checkoutPayload, { merge: true });
   await batch.commit();
 
   return normalizeCafeSettingsRecord(
@@ -99,6 +108,27 @@ export async function loadPublicDisplaySettings() {
     const { db, sdk } = await getFirebaseServices();
     const { doc, getDoc } = sdk.firestore;
     const snap = await getDoc(doc(db, COLLECTIONS.CAFE_SETTINGS, PUBLIC_SETTINGS_DOC_ID));
+    if (!snap.exists()) {
+      return emptyCafeSettingsTemplate();
+    }
+    return normalizeCafeSettingsRecord({ id: snap.id, ...snap.data() }, { hasSavedRecord: true });
+  } catch {
+    return emptyCafeSettingsTemplate();
+  }
+}
+
+/**
+ * Loads non-sensitive checkout tax and authorized discount configuration
+ * (`cafeSettings/checkout`) for signed-in customers.
+ */
+export async function loadCustomerCheckoutPricing() {
+  if (!isFirebaseConfigured()) {
+    return emptyCafeSettingsTemplate();
+  }
+  try {
+    const { db, sdk } = await getFirebaseServices();
+    const { doc, getDoc } = sdk.firestore;
+    const snap = await getDoc(doc(db, COLLECTIONS.CAFE_SETTINGS, CHECKOUT_SETTINGS_DOC_ID));
     if (!snap.exists()) {
       return emptyCafeSettingsTemplate();
     }
