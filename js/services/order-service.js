@@ -145,7 +145,7 @@ export async function placeCustomerOrderFromCart(
   const { db, sdk } = await getFirebaseServices();
   const {
     doc,
-    runTransaction,
+    setDoc,
     serverTimestamp,
   } = sdk.firestore;
 
@@ -184,43 +184,37 @@ export async function placeCustomerOrderFromCart(
   const resolvedTableNumber =
     resolvedOrderType === "Table Dine-In" ? String(tableNumber || "Table 01").trim().slice(0, 24) : "";
 
-  await runTransaction(db, async (tx) => {
-    const existing = await tx.get(orderRef);
-    if (existing.exists()) {
-      const err = new Error("This order submission was already recorded.");
-      err.code = "cafeorbit/duplicate-order";
-      throw err;
-    }
-
-    tx.set(orderRef, {
-      orderId,
-      orderNumber,
-      customerId: session.user.uid,
-      customerName,
-      customerEmail: session.user.email || "",
-      customerPhone,
-      items: authoritativeItems,
-      subtotal,
-      taxAmount,
-      discountAmount,
-      totalAmount,
-      status: "pending",
-      paymentStatus: "pending",
-      orderType: resolvedOrderType,
-      tableNumber: resolvedTableNumber,
-      notes: String(notes || "").trim().slice(0, 300),
-      timeline: [
-        {
-          status: "pending",
-          actor: customerName,
-          actorRole: USER_ROLES.USER,
-          timestamp: nowIso,
-          note: "Customer placed order from live menu",
-        },
-      ],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+  // Direct create write avoids tx.get() on non-existent order docs (which triggers
+  // Null resource.data evaluation in customer read rules). Duplicate doc IDs hit
+  // `allow update` (rejected for customers), preventing duplicate order writes.
+  await setDoc(orderRef, {
+    orderId,
+    orderNumber,
+    customerId: session.user.uid,
+    customerName,
+    customerEmail: session.user.email || "",
+    customerPhone,
+    items: authoritativeItems,
+    subtotal,
+    taxAmount,
+    discountAmount,
+    totalAmount,
+    status: "pending",
+    paymentStatus: "pending",
+    orderType: resolvedOrderType,
+    tableNumber: resolvedTableNumber,
+    notes: String(notes || "").trim().slice(0, 300),
+    timeline: [
+      {
+        status: "pending",
+        actor: customerName,
+        actorRole: USER_ROLES.USER,
+        timestamp: nowIso,
+        note: "Customer placed order from live menu",
+      },
+    ],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   });
 
   return {

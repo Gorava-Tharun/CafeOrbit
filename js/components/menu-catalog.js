@@ -1,12 +1,28 @@
-import { SPECIAL_OFFERS } from "../data/menu-data.js";
 import { subscribeToPublicCatalog } from "../services/menu-service.js";
-import { describeFirestoreError } from "../services/super-master-service.js";
 import {
   effectiveItemPrice,
   filterAndSortMenuItems,
   isSafeImageUrl,
 } from "../utils/menu-validation.js";
 import { formatINR } from "../utils/super-master-analytics.js";
+
+/**
+ * Formats Firestore read errors for public/customer menu browsing without
+ * misreporting public read failures as missing admin custom claims.
+ */
+export function describePublicMenuError(err) {
+  const code = err?.code || "";
+  if (code === "permission-denied") {
+    return "Missing or insufficient Firestore permissions. Customer menu browsing requires published public read Security Rules (firestore.rules) on project cafeorbit-2ea2d.";
+  }
+  if (code === "unavailable") {
+    return "Cloud Firestore is currently unavailable or offline. Check your connection and try again.";
+  }
+  if (code === "firebase/not-configured") {
+    return "Firebase project configuration is missing.";
+  }
+  return err?.message || "Unable to load live menu from Cloud Firestore.";
+}
 
 function createElement(tag, className, text) {
   const el = document.createElement(tag);
@@ -35,73 +51,76 @@ function buildAvailabilityBadge(available) {
 }
 
 /**
- * Builds a customer menu card strictly from live Firestore item records.
+ * Builds a clean white customer food card with circular cropped image,
+ * Veg/Non-Veg/Egg mark, availability status, ₹ pricing, and green '+' button.
  */
 function buildFoodCard(item, { onViewDetails, onAddToCart }) {
-  const card = createElement("article", `food-card${item.available ? "" : " is-unavailable"}`);
+  const card = createElement("article", `orbit-food-card${item.available ? "" : " is-unavailable"}`);
 
-  const media = createElement("div", "food-card-media");
+  const topRow = createElement("div", "orbit-food-card-top");
+  topRow.append(buildDietBadge(item.type), buildAvailabilityBadge(item.available));
+
+  const mediaWrap = createElement("div", "orbit-food-circle-wrap");
+  const circleBtn = document.createElement("button");
+  circleBtn.type = "button";
+  circleBtn.className = "orbit-food-circle";
+  circleBtn.setAttribute("aria-label", `View details for ${item.name}`);
   const img = document.createElement("img");
   img.src = item.image;
   img.alt = item.alt;
-  img.width = 1200;
-  img.height = 896;
+  img.width = 240;
+  img.height = 240;
   img.loading = "lazy";
   img.decoding = "async";
+  circleBtn.append(img);
+  circleBtn.addEventListener("click", () => onViewDetails(item));
+  mediaWrap.append(circleBtn);
 
-  const topBadge = createElement(
-    "span",
-    `badge ${item.available ? "badge-gold" : "badge-error"} food-card-badge`,
-    item.badge
+  const body = createElement("div", "orbit-food-body");
+  const title = createElement("h3", "orbit-food-name", item.name);
+  title.addEventListener("click", () => onViewDetails(item));
+  const desc = createElement(
+    "p",
+    "orbit-food-desc",
+    item.shortDesc || `${item.category} · ${item.prepTime}`
   );
-  media.append(img, topBadge);
+  body.append(title, desc);
 
-  const body = createElement("div", "food-card-body");
+  const variants = Array.isArray(item.variants) ? item.variants : [];
+  const footer = createElement("div", "orbit-food-footer");
 
-  const metaRow = createElement("div", "food-card-meta-row");
-  const catTag = createElement("span", "badge badge-neutral", item.category);
-  const dietBadge = buildDietBadge(item.type);
-  metaRow.append(catTag, dietBadge);
-
-  const titleRow = createElement("div", "food-card-title-row");
-  const title = createElement("h3", "food-card-title", item.name);
-
-  const priceWrap = createElement("div", "sm-price-stack");
-  const activePrice = effectiveItemPrice(item);
-  priceWrap.append(createElement("span", "food-price", formatINR(activePrice)));
+  const priceWrap = createElement("div", "orbit-food-price-group");
+  const activePrice = effectiveItemPrice(item, variants[0]?.label || "");
+  priceWrap.append(createElement("span", "orbit-food-price", formatINR(activePrice)));
   if (item.discountPrice && item.discountPrice < item.regularPrice) {
     priceWrap.append(createElement("span", "sm-price-strike", formatINR(item.regularPrice)));
   }
-  titleRow.append(title, priceWrap);
 
-  const desc = createElement("p", "food-card-desc", item.shortDesc);
-
-  const statusRow = createElement("div", "food-card-status-row");
-  statusRow.append(buildAvailabilityBadge(item.available), createElement("span", "food-prep-time", item.prepTime));
-
-  const actions = createElement("div", "food-card-actions");
-
-  const detailsBtn = createElement("button", "btn btn-secondary btn-sm", "View Details");
+  const actions = createElement("div", "orbit-food-actions");
+  const detailsBtn = createElement(
+    "button",
+    "orbit-detail-btn",
+    variants.length > 0 ? `${variants.length} sizes` : "Details"
+  );
   detailsBtn.type = "button";
   detailsBtn.setAttribute("aria-label", `View details for ${item.name}`);
   detailsBtn.addEventListener("click", () => onViewDetails(item));
 
-  const addBtn = createElement(
-    "button",
-    "btn btn-primary btn-sm",
-    item.available ? "Add to Cart" : "Unavailable"
-  );
+  const addBtn = createElement("button", "orbit-add-circle-btn", "+");
   addBtn.type = "button";
-  if (!item.available) {
-    addBtn.disabled = true;
-  } else {
-    addBtn.setAttribute("aria-label", `Add ${item.name} to cart`);
-    addBtn.addEventListener("click", () => onAddToCart(item.id));
+  addBtn.disabled = !item.available;
+  addBtn.setAttribute(
+    "aria-label",
+    item.available ? `Add ${item.name} to order` : `${item.name} is unavailable`
+  );
+  if (item.available) {
+    addBtn.addEventListener("click", () => onAddToCart(item));
   }
 
   actions.append(detailsBtn, addBtn);
-  body.append(metaRow, titleRow, desc, statusRow, actions);
-  card.append(media, body);
+  footer.append(priceWrap, actions);
+
+  card.append(topRow, mediaWrap, body, footer);
   return card;
 }
 
@@ -243,30 +262,18 @@ export function initMenuCatalog(cart) {
     btn.addEventListener("click", () => detailsDialog.close());
   });
 
-  const handleAddToCart = (itemId) => {
-    cart?.addItem(itemId);
+  const handleAddToCart = (item) => {
+    const firstVariant = Array.isArray(item?.variants) && item.variants.length > 0 ? item.variants[0].label : "";
+    cart?.addItem(item.id, firstVariant);
   };
 
-  if (offersGrid) {
-    const offerCards = SPECIAL_OFFERS.map((offer) => {
-      const card = createElement("article", "offer-card");
-      const badge = createElement("span", "badge badge-gold", offer.badge);
-      const title = createElement("h3", "", offer.title);
-      const desc = createElement("p", "", offer.description);
-      const footer = createElement("div", "offer-card-footer");
-      const tag = createElement("strong", "offer-highlight", offer.highlight);
-      const cta = createElement("a", "btn btn-secondary btn-sm", "Browse Menu");
-      cta.href = "#menu";
-      footer.append(tag, cta);
-      card.append(badge, title, desc, footer);
-      return card;
-    });
-    offersGrid.replaceChildren(...offerCards);
-  }
-
   const syncCategoryPills = () => {
-    categoryPillsEl?.querySelectorAll("[data-category-filter]").forEach((btn) => {
-      btn.setAttribute("aria-pressed", String(btn.dataset.categoryFilter === state.category));
+    [categoryGrid, categoryPillsEl].forEach((container) => {
+      container?.querySelectorAll("[data-category-filter]").forEach((btn) => {
+        const active = btn.dataset.categoryFilter === state.category;
+        btn.setAttribute("aria-pressed", String(active));
+        btn.classList.toggle("is-active", active);
+      });
     });
   };
 
@@ -274,52 +281,64 @@ export function initMenuCatalog(cart) {
     state.category = categoryId;
     syncCategoryPills();
     renderMenu();
-    document.getElementById("menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const renderCategorySection = () => {
     if (categoryGrid) {
-      if (state.categories.length === 0) {
-        const msg = state.loading
-          ? "Loading cafe categories from Cloud Firestore..."
-          : state.error
-            ? "Categories unavailable until Cloud Firestore read rules are published."
-            : "No menu categories published in Cloud Firestore yet.";
-        categoryGrid.replaceChildren(createElement("p", "hint", msg));
+      if (state.loading) {
+        categoryGrid.replaceChildren(createElement("p", "hint", "Loading cafe categories from Cloud Firestore..."));
+      } else if (state.error) {
+        categoryGrid.replaceChildren(
+          createElement("p", "hint", "Categories unavailable until Cloud Firestore public read rules are active.")
+        );
+      } else if (state.categories.length === 0) {
+        categoryGrid.replaceChildren(createElement("p", "hint", "No menu categories published in Cloud Firestore yet."));
       } else {
         const countByCategory = Object.groupBy(state.availableItems, (item) => item.categoryId);
-        const categoryCards = state.categories.map((cat) => {
-          const catId = cat.id || cat.categoryId;
-          const card = createElement("article", "category-photo-card");
-          const media = createElement("div", "category-photo-media");
+        const makeCategoryCircle = ({ id, name, imageSrc, count }) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "orbit-cat-pill-btn";
+          btn.dataset.categoryFilter = id;
+          const active = state.category === id;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+
+          const avatar = createElement("span", "orbit-cat-avatar");
           const img = document.createElement("img");
-          img.src = isSafeImageUrl(cat.imageURL) ? cat.imageURL : "assets/images/food-cortado.jpg";
-          img.alt = cat.name || "Category";
-          img.width = 1200;
-          img.height = 896;
+          img.src = imageSrc;
+          img.alt = name;
+          img.width = 96;
+          img.height = 96;
           img.loading = "lazy";
           img.decoding = "async";
-          media.append(img);
+          avatar.append(img);
 
-          const body = createElement("div", "category-photo-body");
-          const top = createElement("div", "category-photo-top");
-          const itemCount = (countByCategory[catId] ?? []).length;
-          top.append(
-            createElement("h3", "", cat.name || catId),
-            createElement("span", "badge badge-neutral", `${itemCount} Items`)
-          );
+          const label = createElement("span", "orbit-cat-label", name);
+          const countEl = createElement("span", "orbit-cat-count", `${count}`);
+          btn.append(avatar, label, countEl);
+          btn.addEventListener("click", () => selectCategoryAndScroll(id));
+          return btn;
+        };
 
-          const desc = createElement("p", "", cat.description || cat.tagline || "Freshly crafted cafe selection.");
-          const viewBtn = createElement("button", "btn btn-secondary btn-sm category-view-btn", "View Items");
-          viewBtn.type = "button";
-          viewBtn.setAttribute("aria-label", `View items in ${cat.name || catId}`);
-          viewBtn.addEventListener("click", () => selectCategoryAndScroll(catId));
-
-          body.append(top, desc, viewBtn);
-          card.append(media, body);
-          return card;
+        const allBtn = makeCategoryCircle({
+          id: "all",
+          name: "All Items",
+          imageSrc: "assets/images/menu-showcase.jpg",
+          count: state.availableItems.length,
         });
-        categoryGrid.replaceChildren(...categoryCards);
+
+        const catBtns = state.categories.map((cat) => {
+          const catId = cat.id || cat.categoryId;
+          return makeCategoryCircle({
+            id: catId,
+            name: cat.name || catId,
+            imageSrc: isSafeImageUrl(cat.imageURL) ? cat.imageURL : "assets/images/food-cortado.jpg",
+            count: (countByCategory[catId] ?? []).length,
+          });
+        });
+
+        categoryGrid.replaceChildren(allBtn, ...catBtns);
       }
     }
 
@@ -345,29 +364,7 @@ export function initMenuCatalog(cart) {
     }
   };
 
-  const renderHighlights = () => {
-    if (featuredGrid) {
-      const featured = state.availableItems.filter((item) => item.isFeatured);
-      featuredGrid.replaceChildren(
-        ...(featured.length
-          ? featured.map((item) =>
-              buildFoodCard(item, { onViewDetails: openDetailsModal, onAddToCart: handleAddToCart })
-            )
-          : [createElement("p", "hint", state.loading ? "Loading featured items..." : "No featured menu items published yet.")])
-      );
-    }
-
-    if (popularGrid) {
-      const popular = state.availableItems.filter((item) => item.isBestseller).slice(0, 4);
-      popularGrid.replaceChildren(
-        ...(popular.length
-          ? popular.map((item) =>
-              buildFoodCard(item, { onViewDetails: openDetailsModal, onAddToCart: handleAddToCart })
-            )
-          : [createElement("p", "hint", state.loading ? "Loading popular items..." : "No bestseller menu items published yet.")])
-      );
-    }
-  };
+  const renderHighlights = () => {};
 
   const renderMenu = () => {
     if (state.loading) {
@@ -380,7 +377,7 @@ export function initMenuCatalog(cart) {
     if (state.error) {
       if (summaryEl) summaryEl.textContent = "Live Cloud Firestore menu unavailable";
       menuGrid.replaceChildren();
-      if (emptyStateEl) emptyStateEl.hidden = false;
+      if (emptyStateEl) emptyStateEl.hidden = true;
       return;
     }
 
@@ -485,11 +482,60 @@ export function initMenuCatalog(cart) {
 
       setLiveBanner(
         "error",
-        `Unable to load live Cloud Firestore menu: ${describeFirestoreError(err)}`
+        `Unable to load live Cloud Firestore menu: ${describePublicMenuError(err)}`
       );
       renderCategorySection();
       renderHighlights();
       renderMenu();
     },
   });
+}
+
+/**
+ * Shared accessible tab controller for switching between "Browse & Order" and "Order History".
+ */
+export function initBrowseHistoryTabs({
+  browseTabId = "tab-browse-btn",
+  historyTabId = "tab-history-btn",
+  browsePanelId = "tab-panel-browse",
+  historyPanelId = "tab-panel-history",
+  initialTab = "browse",
+  onTabChange = null,
+} = {}) {
+  const browseTab = document.getElementById(browseTabId);
+  const historyTab = document.getElementById(historyTabId);
+  const browsePanel = document.getElementById(browsePanelId);
+  const historyPanel = document.getElementById(historyPanelId);
+  if (!browseTab || !historyTab || !browsePanel || !historyPanel) return null;
+
+  const tabs = [browseTab, historyTab];
+  const activate = (key, { focusTab = false } = {}) => {
+    const isHistory = key === "history";
+    browseTab.setAttribute("aria-selected", String(!isHistory));
+    historyTab.setAttribute("aria-selected", String(isHistory));
+    browseTab.toggleAttribute("focusgroupstart", !isHistory);
+    historyTab.toggleAttribute("focusgroupstart", isHistory);
+    browsePanel.hidden = isHistory;
+    historyPanel.hidden = !isHistory;
+    if (focusTab) {
+      (isHistory ? historyTab : browseTab).focus();
+    }
+    onTabChange?.(isHistory ? "history" : "browse");
+  };
+
+  browseTab.addEventListener("click", () => activate("browse"));
+  historyTab.addEventListener("click", () => activate("history"));
+
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const nextIdx = (idx + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        activate(nextIdx === 1 ? "history" : "browse", { focusTab: true });
+      }
+    });
+  });
+
+  activate(initialTab);
+  return { activate };
 }

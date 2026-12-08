@@ -2596,6 +2596,722 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
+
+  /* ==========================================================================
+     Customer Browse & Order Workspace (Light Cream & Deep Cafe Green Theme)
+     Scoped cleanly so Super Admin, Chef, and Cashier dashboards stay intact.
+     ========================================================================== */
+  body.customer-order-page,
+  body.storefront-order-page {
+    --orbit-cream: #F5F2EB;
+    --orbit-white: #FFFFFF;
+    --orbit-charcoal: #1C1E1C;
+    --orbit-muted: #5F635E;
+    --orbit-border: #E6E0D4;
+    --orbit-green: #165E3B;
+    --orbit-green-hover: #10492D;
+    --orbit-green-soft: #EAF4EE;
+    --orbit-danger: #B42318;
+    --orbit-danger-bg: #FEF3F2;
+
+    --bg-canvas: var(--orbit-cream);
+    --bg-surface: var(--orbit-white);
+    --bg-subtle: #EFECE3;
+    --bg-tinted: #ECE7DC;
+    --fg-primary: var(--orbit-charcoal);
+    --fg-secondary: var(--orbit-muted);
+    --fg-muted: #6C706A;
+    --accent-primary: var(--orbit-green);
+    --accent-primary-hover: var(--orbit-green-hover);
+    --accent-on-primary: #FFFFFF;
+    --border-subtle: var(--orbit-border);
+    --focus-ring-color: var(--orbit-green);
+
+    background-color: var(--orbit-cream);
+    color: var(--orbit-charcoal);
+    color-scheme: light;
+  }
+
+  body.customer-order-page .dashboard-shell {
+    grid-template-columns: minmax(0, 1fr);
+    background-color: var(--orbit-cream);
+  }
+
+  body.customer-order-page .dashboard-sidebar {
+    display: none;
+  }
+
+  body.customer-order-page .dashboard-sidebar.is-open {
+    display: flex;
+  }
+
+  .customer-order-topbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 30;
+    background-color: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border-block-end: 1px solid var(--orbit-border);
+  }
+
+  .customer-topbar-inner {
+    max-inline-size: 86rem;
+    margin-inline: auto;
+    padding: 0.75rem clamp(1rem, 2.5vw, 2rem);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .customer-brand-cluster {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  body.customer-order-page .dashboard-topbar-actions {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+  }
+
+  .orbit-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    color: var(--orbit-charcoal);
+    font-weight: 700;
+    font-size: 1.125rem;
+    font-family: var(--font-display);
+  }
+
+  .orbit-brand-badge {
+    inline-size: 2.35rem;
+    block-size: 2.35rem;
+    border-radius: 9999px;
+    background-color: var(--orbit-green);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .orbit-brand-badge .logo-mark {
+    inline-size: 1.35rem;
+    block-size: 1.35rem;
+  }
+
+  /* Accessible WAI-ARIA Tablist */
+  .orbit-order-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    overflow-x: auto;
+    max-inline-size: 100%;
+    scrollbar-width: none;
+  }
+
+  .orbit-order-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .orbit-order-tab {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.62rem 0.95rem;
+    min-block-size: 44px;
+    border: 0;
+    border-radius: 0.65rem 0.65rem 0 0;
+    background: transparent;
+    color: var(--orbit-muted);
+    font-weight: 600;
+    font-size: 0.92rem;
+    cursor: pointer;
+    transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+  }
+
+  .orbit-order-tab:hover {
+    color: var(--orbit-charcoal);
+    background-color: #F4F1EA;
+  }
+
+  .orbit-order-tab[aria-selected="true"] {
+    color: var(--orbit-green);
+  }
+
+  .orbit-order-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.45rem;
+    inset-block-end: 0;
+    border-block-end: 3px solid var(--orbit-green);
+    border-radius: 2px;
+  }
+
+  .orbit-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.35rem;
+    block-size: 1.35rem;
+    padding-inline: 0.4rem;
+    border-radius: 9999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background-color: var(--orbit-green-soft);
+    color: var(--orbit-green);
+  }
+
+  .customer-order-main {
+    max-inline-size: 86rem;
+    inline-size: 100%;
+    min-inline-size: 0;
+    margin-inline: auto;
+    padding: 1.25rem clamp(1rem, 2.5vw, 2rem) 5.5rem;
+  }
+
+  .orbit-tabpanel {
+    display: block;
+    min-inline-size: 0;
+  }
+
+  /* Two-Column Browse + Persistent Right My Order Panel */
+  .orbit-order-workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 365px;
+    gap: 1.5rem;
+    align-items: start;
+    min-inline-size: 0;
+  }
+
+  .orbit-browse-col {
+    min-inline-size: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  /* Wide Search Bar & Filter Strip */
+  .orbit-search-panel {
+    background-color: var(--orbit-white);
+    border: 1px solid var(--orbit-border);
+    border-radius: 1.15rem;
+    padding: 1rem 1.15rem;
+    box-shadow: 0 2px 10px rgba(24, 34, 28, 0.04);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: 0.85rem;
+  }
+
+  .orbit-search-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 0.7rem;
+    align-items: center;
+  }
+
+  .orbit-wide-search {
+    position: relative;
+    min-inline-size: 0;
+  }
+
+  .orbit-wide-search .search-icon {
+    position: absolute;
+    inset-inline-start: 1rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    color: var(--orbit-muted);
+    pointer-events: none;
+  }
+
+  .orbit-wide-search .input-control {
+    inline-size: 100%;
+    padding-inline-start: 2.75rem;
+    padding-inline-end: 1rem;
+    min-block-size: 46px;
+    border-radius: 9999px;
+    background-color: #FAF8F4;
+    border: 1px solid var(--orbit-border);
+    color: var(--orbit-charcoal);
+  }
+
+  .orbit-wide-search .input-control:focus {
+    background-color: #FFFFFF;
+    border-color: var(--orbit-green);
+  }
+
+  .orbit-filter-select {
+    min-block-size: 44px;
+    border-radius: 9999px;
+    padding-inline: 0.95rem;
+    background-color: #FAF8F4;
+    border: 1px solid var(--orbit-border);
+    color: var(--orbit-charcoal);
+    font-size: 0.88rem;
+  }
+
+  /* Circular Category Strip */
+  .orbit-cat-strip {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    overflow-x: auto;
+    padding-block: 0.25rem 0.5rem;
+    scrollbar-width: thin;
+  }
+
+  .orbit-cat-pill-btn {
+    flex: 0 0 auto;
+    display: grid;
+    justify-items: center;
+    gap: 0.45rem;
+    inline-size: 5.1rem;
+    padding: 0.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--orbit-muted);
+    cursor: pointer;
+    text-align: center;
+    transition: color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+  }
+
+  .orbit-cat-pill-btn:hover {
+    color: var(--orbit-charcoal);
+    transform: translateY(-2px);
+  }
+
+  .orbit-cat-avatar {
+    inline-size: 4.25rem;
+    block-size: 4.25rem;
+    border-radius: 9999px;
+    padding: 3px;
+    border: 2.5px solid transparent;
+    background-color: var(--orbit-white);
+    box-shadow: 0 2px 8px rgba(24, 34, 28, 0.08);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  .orbit-cat-avatar img {
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: 9999px;
+    object-fit: cover;
+  }
+
+  .orbit-cat-pill-btn[aria-pressed="true"] .orbit-cat-avatar,
+  .orbit-cat-pill-btn.is-active .orbit-cat-avatar {
+    border-color: var(--orbit-green);
+    box-shadow: 0 0 0 3px var(--orbit-green-soft);
+  }
+
+  .orbit-cat-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.25;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .orbit-cat-pill-btn[aria-pressed="true"] .orbit-cat-label,
+  .orbit-cat-pill-btn.is-active .orbit-cat-label {
+    color: var(--orbit-green);
+    font-weight: 700;
+  }
+
+  .orbit-cat-count {
+    font-size: 0.7rem;
+    color: var(--orbit-muted);
+  }
+
+  /* Three-Column Desktop Menu Card Grid */
+  .orbit-menu-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+
+  .orbit-food-card {
+    background-color: var(--orbit-white);
+    border: 1px solid var(--orbit-border);
+    border-radius: 1.25rem;
+    padding: 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    box-shadow: 0 3px 12px rgba(24, 34, 28, 0.04);
+    transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+  }
+
+  .orbit-food-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(24, 34, 28, 0.08);
+    border-color: #C7D7CD;
+  }
+
+  .orbit-food-card.is-unavailable {
+    opacity: 0.72;
+  }
+
+  .orbit-food-card.is-unavailable .orbit-food-circle img {
+    filter: grayscale(0.55);
+  }
+
+  .orbit-food-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .orbit-food-circle-wrap {
+    display: flex;
+    justify-content: center;
+    padding-block: 0.25rem;
+  }
+
+  .orbit-food-circle {
+    inline-size: 6.5rem;
+    block-size: 6.5rem;
+    border-radius: 9999px;
+    padding: 4px;
+    background-color: #F8F5EE;
+    border: 1px solid var(--orbit-border);
+    overflow: hidden;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .orbit-food-circle img {
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: 9999px;
+    object-fit: cover;
+  }
+
+  .orbit-food-body {
+    flex: 1 1 auto;
+    display: grid;
+    gap: 0.35rem;
+    align-content: start;
+  }
+
+  .orbit-food-name {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--orbit-charcoal);
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .orbit-food-name:hover {
+    color: var(--orbit-green);
+  }
+
+  .orbit-food-desc {
+    font-size: 0.83rem;
+    line-height: 1.45;
+    color: var(--orbit-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+  }
+
+  .orbit-food-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-block-start: 0.5rem;
+    border-block-start: 1px solid #F1EDE4;
+  }
+
+  .orbit-food-price-group {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .orbit-food-price {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--orbit-charcoal);
+  }
+
+  .orbit-food-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .orbit-detail-btn {
+    padding: 0.35rem 0.65rem;
+    min-block-size: 36px;
+    border-radius: 9999px;
+    border: 1px solid var(--orbit-border);
+    background-color: #FAF8F4;
+    color: var(--orbit-charcoal);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .orbit-detail-btn:hover {
+    border-color: var(--orbit-green);
+    color: var(--orbit-green);
+  }
+
+  .orbit-add-circle-btn {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: 9999px;
+    border: 0;
+    background-color: var(--orbit-green);
+    color: #FFFFFF;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(22, 94, 59, 0.24);
+    transition: background-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+  }
+
+  .orbit-add-circle-btn:hover:not(:disabled) {
+    background-color: var(--orbit-green-hover);
+    transform: scale(1.06);
+  }
+
+  .orbit-add-circle-btn:disabled {
+    background-color: #C8C4BA;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  /* Persistent Right-Side My Order Panel */
+  .my-order-panel {
+    position: sticky;
+    inset-block-start: 5.5rem;
+    max-block-size: calc(100dvh - 6.5rem);
+    background-color: var(--orbit-white);
+    border: 1px solid var(--orbit-border);
+    border-radius: 1.35rem;
+    box-shadow: 0 12px 32px rgba(24, 34, 28, 0.07);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .my-order-header {
+    padding: 1rem 1.15rem 0.8rem;
+    border-block-end: 1px solid var(--orbit-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .my-order-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .my-order-title {
+    font-family: var(--font-sans);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--orbit-charcoal);
+    margin: 0;
+  }
+
+  .my-order-service-box {
+    padding: 0.85rem 1.15rem;
+    border-block-end: 1px solid #F1EDE4;
+    display: grid;
+    gap: 0.65rem;
+    background-color: #FCFBF8;
+  }
+
+  .order-type-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    padding: 0.25rem;
+    border-radius: 9999px;
+    background-color: #EDEAE1;
+  }
+
+  .order-type-pill {
+    min-block-size: 38px;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--orbit-muted);
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+  }
+
+  .order-type-pill.is-active,
+  .order-type-pill[aria-pressed="true"] {
+    background-color: var(--orbit-green);
+    color: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(22, 94, 59, 0.22);
+  }
+
+  .my-order-items-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 0.85rem 1.15rem;
+    min-block-size: 120px;
+  }
+
+  .my-order-panel .cart-item-row {
+    background-color: #FAF8F4;
+    border: 1px solid #EDE9DF;
+    border-radius: 0.85rem;
+    padding: 0.6rem 0.7rem;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 0.6rem;
+  }
+
+  .my-order-panel .cart-item-thumb {
+    inline-size: 44px;
+    block-size: 44px;
+    border-radius: 9999px;
+    object-fit: cover;
+  }
+
+  .my-order-panel .qty-btn {
+    background-color: #FFFFFF;
+    border: 1px solid var(--orbit-border);
+    color: var(--orbit-charcoal);
+    inline-size: 28px;
+    block-size: 28px;
+    border-radius: 9999px;
+  }
+
+  .my-order-panel .qty-btn:hover {
+    border-color: var(--orbit-green);
+    color: var(--orbit-green);
+  }
+
+  .my-order-footer {
+    padding: 0.9rem 1.15rem 1.1rem;
+    border-block-start: 1px solid var(--orbit-border);
+    background-color: #FFFFFF;
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .my-order-totals {
+    display: grid;
+    gap: 0.32rem;
+    padding-block: 0.35rem;
+    border-block-start: 1px dashed var(--orbit-border);
+  }
+
+  .my-order-total-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    color: var(--orbit-muted);
+  }
+
+  .my-order-total-line.is-grand {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--orbit-charcoal);
+    padding-block-start: 0.3rem;
+    border-block-start: 1px solid #F1EDE4;
+  }
+
+  .orbit-place-order-btn {
+    inline-size: 100%;
+    min-block-size: 46px;
+    border: 0;
+    border-radius: 9999px;
+    background-color: var(--orbit-green);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(22, 94, 59, 0.25);
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+
+  .orbit-place-order-btn:hover:not(:disabled) {
+    background-color: var(--orbit-green-hover);
+  }
+
+  .orbit-place-order-btn:disabled {
+    background-color: #C7C3B9;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  .my-order-mobile-close {
+    display: none;
+  }
+
+  .mobile-cart-bar {
+    display: none;
+  }
+
+  .my-order-backdrop {
+    display: none;
+  }
+
+  /* Streamlined Light Cream Storefront Overrides on index.html */
+  body.storefront-order-page .site-header {
+    background-color: rgba(255, 255, 255, 0.95);
+    border-block-end: 1px solid var(--orbit-border);
+  }
+
+  body.storefront-order-page .hero {
+    background: linear-gradient(180deg, #FFFFFF 0%, #F5F2EB 100%);
+    padding-block: 2rem 2.25rem;
+  }
+
+  body.storefront-order-page .section-tinted {
+    background-color: var(--orbit-cream);
+  }
+
+  body.storefront-order-page .btn-primary,
+  body.customer-order-page .btn-primary {
+    background-color: var(--orbit-green);
+    border-color: var(--orbit-green);
+    color: #FFFFFF;
+  }
+
+  body.storefront-order-page .btn-primary:hover:not(:disabled),
+  body.customer-order-page .btn-primary:hover:not(:disabled) {
+    background-color: var(--orbit-green-hover);
+    border-color: var(--orbit-green-hover);
+  }
 }
 
 @media print {

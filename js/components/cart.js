@@ -1,5 +1,6 @@
 import { formatINR } from "../utils/super-master-analytics.js";
 import { effectiveItemPrice } from "../utils/menu-validation.js";
+import { computeBillBreakdownFromOrder } from "../utils/billing-validation.js";
 import { placeCustomerOrderFromCart } from "../services/order-service.js";
 import { evaluateCustomerOrderingAvailability } from "../utils/cafe-settings-validation.js";
 import { showToast } from "./toast.js";
@@ -7,38 +8,66 @@ import { showToast } from "./toast.js";
 const CART_STORAGE_KEY = "cafeorbit-temp-cart-v1";
 
 /**
- * Temporary Frontend Cart Manager.
- * Synchronizes product availability and prices from the live Firestore menu catalog.
- * Manages local browser cart preview only — does not submit orders or process payments.
+ * Customer Cart & My Order Panel Manager.
+ * Synchronizes product availability, variant prices, and validated tax/discount
+ * calculations from live Cloud Firestore `menu` and `cafeSettings`.
  */
-export function createCartManager() {
+export function createCartManager({ onOrderPlaced = null } = {}) {
   const itemById = new Map();
   let entries = loadRawStoredCart();
   let catalogSynced = false;
   let cafeSettings = null;
+  let checkoutPricing = null;
 
+  const panelEl = document.getElementById("my-order-panel");
+  const backdropEl = document.getElementById("my-order-backdrop");
+  const mobileBarEl = document.getElementById("mobile-cart-bar");
+  const mobileSummaryEl = document.getElementById("mobile-cart-summary");
   const dialog = document.getElementById("cart-dialog");
   const listEl = document.getElementById("cart-items-list");
   const emptyEl = document.getElementById("cart-empty-state");
   const subtotalEl = document.getElementById("cart-subtotal-value");
+  const discountRowEl = document.getElementById("cart-discount-row");
+  const discountEl = document.getElementById("cart-discount-value");
+  const taxLabelEl = document.getElementById("cart-tax-label");
+  const taxEl = document.getElementById("cart-tax-value");
+  const totalEl = document.getElementById("cart-total-value");
   const totalCountEl = document.getElementById("cart-total-items");
   const headerBadgeEl = document.getElementById("header-cart-count");
   const clearBtn = document.getElementById("cart-clear-btn");
   const placeOrderBtn = document.getElementById("cart-place-order-btn");
   const orderTypeSelect = document.getElementById("cart-order-type");
+  const orderTypeBtns = document.querySelectorAll("[data-order-type-btn]");
   const tableWrap = document.getElementById("cart-table-wrap");
   const tableSelect = document.getElementById("cart-table-number");
   const orderNotesInput = document.getElementById("cart-order-notes");
   const checkoutBanner = document.getElementById("cart-checkout-banner");
+  const noticeEl = document.getElementById("my-order-notice") || dialog?.querySelector(".cart-demo-notice");
   let activeSubmissionToken = null;
   let submittingOrder = false;
 
-  const syncTableWrap = () => {
-    if (!tableWrap || !orderTypeSelect) return;
-    tableWrap.hidden = orderTypeSelect.value !== "Table Dine-In";
+  const syncServiceControls = () => {
+    const currentType = orderTypeSelect?.value || "Table Dine-In";
+    if (tableWrap) {
+      tableWrap.hidden = currentType !== "Table Dine-In";
+    }
+    orderTypeBtns.forEach((btn) => {
+      const active = btn.dataset.orderTypeBtn === currentType;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
   };
-  orderTypeSelect?.addEventListener("change", syncTableWrap);
-  syncTableWrap();
+
+  orderTypeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (orderTypeSelect && btn.dataset.orderTypeBtn) {
+        orderTypeSelect.value = btn.dataset.orderTypeBtn;
+        syncServiceControls();
+      }
+    });
+  });
+  orderTypeSelect?.addEventListener("change", syncServiceControls);
+  syncServiceControls();
 
   const setCheckoutBanner = (variant, message) => {
     if (!checkoutBanner) return;
@@ -63,18 +92,35 @@ export function createCartManager() {
 
   const getTotals = () => {
     let count = 0;
-    let subtotal = 0;
+    const lineItems = [];
     for (const entry of entries) {
       const product = itemById.get(entry.id);
       if (!product) continue;
+      const unitPrice = effectiveItemPrice(product, entry.variantLabel || "");
       count += entry.qty;
-      subtotal += effectiveItemPrice(product, entry.variantLabel || "") * entry.qty;
+      lineItems.push({
+        itemId: product.itemId || product.id,
+        name: product.name,
+        quantity: entry.qty,
+        unitPrice,
+        lineTotal: Number((unitPrice * entry.qty).toFixed(2)),
+      });
     }
-    return { count, subtotal };
+    const activePricing = checkoutPricing || cafeSettings || {};
+    const breakdown = computeBillBreakdownFromOrder({ items: lineItems, discountAmount: 0 }, activePricing);
+    return {
+      count,
+      subtotal: breakdown.subtotal,
+      discountAmount: breakdown.discountAmount,
+      taxName: breakdown.taxName,
+      taxRate: breakdown.taxRate,
+      taxAmount: breakdown.taxAmount,
+      total: breakdown.finalPayableAmount,
+    };
   };
 
   const render = () => {
-    const { count, subtotal } = getTotals();
+    const { count, subtotal, discountAmount, taxName, taxRate, taxAmount, total } = getTotals();
 
     if (headerBadgeEl) {
       headerBadgeEl.textContent = String(count);
@@ -82,6 +128,22 @@ export function createCartManager() {
     }
     if (totalCountEl) totalCountEl.textContent = String(count);
     if (subtotalEl) subtotalEl.textContent = formatINR(subtotal);
+    if (discountRowEl && discountEl) {
+      discountRowEl.hidden = discountAmount <= 0;
+      discountEl.textContent = `-${formatINR(discountAmount)}`;
+    }
+    if (taxLabelEl) {
+      taxLabelEl.textContent = taxRate > 0 ? `Tax (${taxName} ${taxRate}%)` : "Tax";
+    }
+    if (taxEl) taxEl.textContent = formatINR(taxAmount);
+    if (totalEl) totalEl.textContent = formatINR(total);
+    if (mobileSummaryEl) {
+      mobileSummaryEl.textContent =
+        count === 1 ? `1 item · ${formatINR(total)}` : `${count} items · ${formatINR(total)}`;
+    }
+    if (mobileBarEl && !panelEl?.classList.contains("is-mobile-open")) {
+      mobileBarEl.hidden = count === 0;
+    }
     if (clearBtn) clearBtn.disabled = count === 0 || submittingOrder;
 
     const availability = cafeSettings
@@ -92,15 +154,18 @@ export function createCartManager() {
       placeOrderBtn.disabled = count === 0 || submittingOrder || !availability.canOrder;
     }
 
-    const cartNotice = dialog?.querySelector(".cart-demo-notice");
-    if (cartNotice && cafeSettings?.hasSavedRecord) {
-      const prepLine = `Estimated preparation time: ~${cafeSettings.estimatedPrepMinutes} mins.`;
-      const minLine =
-        cafeSettings.minOrderAmount > 0
-          ? ` Minimum order: ${cafeSettings.currencySymbol || "₹"}${cafeSettings.minOrderAmount}.`
-          : "";
-      const extraMsg = availability.message ? ` ${availability.message}` : "";
-      cartNotice.textContent = `${prepLine}${minLine}${extraMsg}`.trim();
+    if (noticeEl) {
+      if (cafeSettings?.hasSavedRecord) {
+        const prepLine = `Est. prep ~${cafeSettings.estimatedPrepMinutes} mins.`;
+        const minLine =
+          cafeSettings.minOrderAmount > 0
+            ? ` Min order ${cafeSettings.currencySymbol || "₹"}${cafeSettings.minOrderAmount}.`
+            : "";
+        const extraMsg = availability.message ? ` ${availability.message}` : "";
+        noticeEl.textContent = `${prepLine}${minLine}${extraMsg}`.trim();
+      } else {
+        noticeEl.textContent = "Sign in to sync live tax rates and submit orders directly to the kitchen.";
+      }
     }
 
     if (!listEl || !emptyEl) return;
@@ -203,7 +268,9 @@ export function createCartManager() {
     const item = itemById.get(itemId);
     if (!item || item.isAvailable === false) return;
 
-    const cleanVar = String(variantLabel || "").trim();
+    const fallbackVariant =
+      Array.isArray(item.variants) && item.variants.length > 0 ? item.variants[0].label : "";
+    const cleanVar = String(variantLabel || fallbackVariant || "").trim();
     const idx = entries.findIndex(
       (entry) => entry.id === itemId && String(entry.variantLabel || "") === cleanVar
     );
@@ -270,8 +337,29 @@ export function createCartManager() {
   };
 
   const openDrawer = () => {
-    if (dialog && typeof dialog.showModal === "function") {
+    if (panelEl) {
+      panelEl.classList.add("is-mobile-open");
+      if (backdropEl) {
+        backdropEl.hidden = false;
+        backdropEl.classList.add("is-open");
+      }
+      if (mobileBarEl) mobileBarEl.hidden = true;
+    } else if (dialog && typeof dialog.showModal === "function") {
       dialog.showModal();
+    }
+  };
+
+  const closeDrawer = () => {
+    if (panelEl) {
+      panelEl.classList.remove("is-mobile-open");
+      if (backdropEl) {
+        backdropEl.classList.remove("is-open");
+        backdropEl.hidden = true;
+      }
+      if (mobileBarEl) mobileBarEl.hidden = getTotals().count === 0;
+    }
+    if (dialog?.open) {
+      dialog.close();
     }
   };
 
@@ -279,8 +367,14 @@ export function createCartManager() {
     btn.addEventListener("click", openDrawer);
   });
 
-  dialog?.querySelectorAll("[data-close-cart]").forEach((btn) => {
-    btn.addEventListener("click", () => dialog.close());
+  document.querySelectorAll("[data-close-cart]").forEach((btn) => {
+    btn.addEventListener("click", closeDrawer);
+  });
+  backdropEl?.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && panelEl?.classList.contains("is-mobile-open")) {
+      closeDrawer();
+    }
   });
 
   clearBtn?.addEventListener("click", clearCart);
@@ -294,7 +388,7 @@ export function createCartManager() {
     setCheckoutBanner("", "");
 
     try {
-      const orderType = orderTypeSelect?.value || "Counter Pickup";
+      const orderType = orderTypeSelect?.value || "Table Dine-In";
       const tableNumber = orderType === "Table Dine-In" ? tableSelect?.value || "Table 01" : "";
       const notes = orderNotesInput?.value || "";
       const created = await placeCustomerOrderFromCart(entries, {
@@ -310,13 +404,14 @@ export function createCartManager() {
       render();
       setCheckoutBanner(
         "success",
-        `Order ${created.orderNumber} placed (${formatINR(created.totalAmount)}). Track live status in your Customer Portal (user.html).`
+        `Order ${created.orderNumber} placed (${formatINR(created.totalAmount)}). Live updates are visible in Order History.`
       );
       showToast({
         title: "Order Confirmed",
         message: `${created.orderNumber} recorded in Cloud Firestore.`,
         variant: "success",
       });
+      onOrderPlaced?.(created);
     } catch (err) {
       if (err?.code === "cafeorbit/auth-required") {
         setCheckoutBanner("error", "Please sign in via Login before placing an order.");
@@ -340,15 +435,22 @@ export function createCartManager() {
     render();
   };
 
+  const setCheckoutPricing = (pricing) => {
+    checkoutPricing = pricing || null;
+    render();
+  };
+
   return {
     addItem,
     updateQuantity,
     removeItem,
     clearCart,
     openDrawer,
+    closeDrawer,
     getTotals,
     setCatalogItems,
     setCafeSettings,
+    setCheckoutPricing,
     isCatalogSynced: () => catalogSynced,
   };
 }

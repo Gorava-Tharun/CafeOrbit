@@ -3,17 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
-  <script>
-    try {
-      const saved = localStorage.getItem("cafeorbit-color-scheme");
-      if (saved === "light" || saved === "dark") {
-        document.querySelector('meta[name="color-scheme"]').content = saved;
-      }
-    } catch (_) {}
-  </script>
-  <title>Customer Workspace | CafeOrbit – Smart Cafe Management System</title>
-  <meta name="description" content="Protected Customer workspace for CafeOrbit.">
+  <meta name="color-scheme" content="light">
+  <title>Browse &amp; Order | CafeOrbit – Smart Cafe Management System</title>
+  <meta name="description" content="CafeOrbit customer browse, menu ordering, live order tracking, and order history.">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,7 +18,7 @@
   <script type="module" src="js/services/firebase.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
-<body data-required-role="user">
+<body data-required-role="user" class="customer-order-page">
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" hidden aria-hidden="true">
     <symbol id="icon-orbit-logo" viewBox="0 0 32 32" fill="none">
       <ellipse cx="16" cy="17" rx="12" ry="5.5" transform="rotate(-18 16 17)" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -48,16 +40,23 @@
       <path d="M5 10h11v5a5.5 5.5 0 0 1-11 0v-5Z"/>
       <path d="M16 11h2.5a2.5 2.5 0 0 1 0 5H16"/>
     </symbol>
-    <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-      <circle cx="12" cy="12" r="4"/>
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="7"/>
+      <path d="M20 20l-3.5-3.5"/>
     </symbol>
-    <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>
+    <symbol id="icon-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 7h12l1 13H5L6 7Z"/>
+      <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
     </symbol>
-    <symbol id="icon-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="3" y="4" width="18" height="12" rx="2"/>
-      <path d="M8 20h8M12 16v4"/>
+    <symbol id="icon-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+      <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+      <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+      <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    </symbol>
+    <symbol id="icon-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 7v5l3 2"/>
     </symbol>
   </svg>
 
@@ -87,122 +86,285 @@
 
     <aside id="dashboard-sidebar" class="dashboard-sidebar" aria-label="Customer Navigation">
       <div class="sidebar-brand">
-        <a class="sidebar-brand-link" href="index.html">
+        <a class="sidebar-brand-link" href="index.html" data-cafe-logo-wrap>
           <svg class="logo-mark" aria-hidden="true"><use href="#icon-orbit-logo"/></svg>
-          <span>CafeOrbit</span>
+          <span data-cafe-name>CafeOrbit</span>
         </a>
         <button type="button" class="btn btn-ghost btn-sm sidebar-mobile-trigger" id="sidebar-close-btn" aria-label="Close sidebar" style="color:var(--color-cream);min-inline-size:40px;">
           <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
         </button>
       </div>
-
       <span class="sidebar-role-pill" id="sidebar-role-badge">Verified Role: Customer</span>
-
       <nav aria-label="Customer Sections">
         <p class="sidebar-nav-group-label">Customer Portal</p>
         <ul class="sidebar-nav-list" style="list-style:none;padding:0;margin:0;">
           <li>
             <a class="sidebar-link" href="user.html" data-role-switch="user" aria-current="page">
               <svg class="icon-svg" aria-hidden="true"><use href="#icon-coffee"/></svg>
-              <span>Customer Portal</span>
+              <span>Browse &amp; Order</span>
             </a>
           </li>
-          <li><a class="sidebar-link" href="index.html#menu">Browse Food Menu</a></li>
+          <li><a class="sidebar-link" href="index.html">Public Storefront</a></li>
         </ul>
       </nav>
-
       <div class="sidebar-footer">
         <button type="button" class="btn btn-gold btn-sm btn-block" data-dashboard-logout>Logout</button>
-        <div class="theme-segmented" role="group" aria-label="Appearance">
-          <button type="button" class="theme-option" data-theme-value="system" aria-pressed="true">
-            <svg class="icon-svg" aria-hidden="true"><use href="#icon-monitor"/></svg>
-            <span>Auto</span>
-          </button>
-          <button type="button" class="theme-option" data-theme-value="light" aria-pressed="false">
-            <svg class="icon-svg" aria-hidden="true"><use href="#icon-sun"/></svg>
-            <span>Light</span>
-          </button>
-          <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="false">
-            <svg class="icon-svg" aria-hidden="true"><use href="#icon-moon"/></svg>
-            <span>Dark</span>
-          </button>
-        </div>
       </div>
     </aside>
 
     <div class="dashboard-main">
-      <header class="dashboard-topbar">
-        <div class="dashboard-topbar-left">
-          <button type="button" class="btn btn-secondary btn-sm sidebar-mobile-trigger" id="sidebar-open-btn" aria-expanded="false" aria-controls="dashboard-sidebar" aria-label="Open workspace menu">
-            <svg class="icon-svg" aria-hidden="true"><use href="#icon-menu"/></svg>
-            <span class="visually-hidden">Workspace</span>
-          </button>
-          <h1 id="dash-heading" class="dashboard-topbar-title" tabindex="-1">Customer Ordering Workspace</h1>
-        </div>
+      <header class="customer-order-topbar">
+        <div class="customer-topbar-inner">
+          <div class="customer-brand-cluster">
+            <a class="orbit-brand-pill" href="index.html" data-cafe-logo-wrap>
+              <span class="orbit-brand-badge" aria-hidden="true">
+                <svg class="logo-mark"><use href="#icon-orbit-logo"/></svg>
+              </span>
+              <span data-cafe-name>CafeOrbit</span>
+            </a>
 
-        <div class="dashboard-topbar-actions">
-          <button type="button" class="notification-btn" id="role-notif-trigger" popovertarget="role-notifications-popover" popovertargetaction="toggle" aria-label="Open notifications">
-            <svg class="icon-svg" aria-hidden="true"><use href="#icon-bell"/></svg>
-            <span class="notification-count" id="role-notif-count" hidden>0</span>
-          </button>
+            <h1 id="dash-heading" class="visually-hidden" tabindex="-1">Browse &amp; Order</h1>
 
-          <div id="role-notifications-popover" class="notification-popover" popover="auto">
-            <div class="card-header" style="margin-block-end:var(--space-2);">
-              <h2 style="font-size:var(--text-lg);">Notifications</h2>
-            </div>
-            <div id="role-notif-popover-list" class="notification-list">
-              <p class="hint">Loading Firestore notifications...</p>
+            <div class="orbit-order-tabs" role="tablist" aria-label="Customer Workspace Views">
+              <button
+                type="button"
+                role="tab"
+                id="tab-browse-btn"
+                class="orbit-order-tab"
+                aria-selected="true"
+                focusgroupstart
+              >
+                <svg class="icon-svg" aria-hidden="true"><use href="#icon-grid"/></svg>
+                <span>Browse &amp; Order</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-history-btn"
+                class="orbit-order-tab"
+                aria-selected="false"
+              >
+                <svg class="icon-svg" aria-hidden="true"><use href="#icon-history"/></svg>
+                <span>Order History</span>
+                <span id="customer-order-count-badge" class="orbit-tab-count">0</span>
+              </button>
             </div>
           </div>
 
-          <div class="profile-chip">
-            <span class="profile-avatar" id="profile-avatar" aria-hidden="true">CU</span>
-            <div class="profile-meta">
-              <span class="profile-name" id="profile-name">Customer</span>
-              <span class="profile-role" id="profile-role">user</span>
+          <div class="dashboard-topbar-actions">
+            <button type="button" class="cart-trigger-btn" data-open-cart aria-label="Open My Order">
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-bag"/></svg>
+              <span class="cart-trigger-label">Order</span>
+              <span id="header-cart-count" class="cart-count-badge" hidden>0</span>
+            </button>
+
+            <button type="button" class="notification-btn" id="role-notif-trigger" popovertarget="role-notifications-popover" popovertargetaction="toggle" aria-label="Open notifications">
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-bell"/></svg>
+              <span class="notification-count" id="role-notif-count" hidden>0</span>
+            </button>
+
+            <div id="role-notifications-popover" class="notification-popover" popover="auto">
+              <div class="card-header" style="margin-block-end:var(--space-2);">
+                <h2 style="font-size:var(--text-lg);">Notifications</h2>
+              </div>
+              <div id="role-notif-popover-list" class="notification-list">
+                <p class="hint">Loading Firestore notifications...</p>
+              </div>
             </div>
+
+            <div class="profile-chip">
+              <span class="profile-avatar" id="profile-avatar" aria-hidden="true">CU</span>
+              <div class="profile-meta">
+                <span class="profile-name" id="profile-name">Customer</span>
+                <span class="profile-role" id="profile-role">user</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-dashboard-logout>Logout</button>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" data-dashboard-logout>Logout</button>
         </div>
       </header>
 
-      <main class="dashboard-content">
-        <section class="card">
-          <div class="card-header" style="margin-block-end:var(--space-2);">
-            <div>
-              <span class="badge badge-success">Authenticated Customer Route (/user)</span>
-              <h2 id="foundation-subtitle" style="margin-block-start:var(--space-2);">Customer Portal Layout (/user)</h2>
+      <main class="customer-order-main">
+        <!-- Tab 1: Browse & Order -->
+        <section id="tab-panel-browse" class="orbit-tabpanel" role="tabpanel" aria-labelledby="tab-browse-btn" tabindex="0">
+          <div class="orbit-order-workbench">
+            <div class="orbit-browse-col">
+              <div id="menu-live-status" class="form-banner menu-live-banner" role="status" aria-live="polite" hidden></div>
+
+              <div class="orbit-search-panel">
+                <search>
+                  <form id="menu-filter-form" class="orbit-search-row">
+                    <div class="orbit-wide-search">
+                      <label for="menu-search" class="visually-hidden">Search menu items</label>
+                      <svg class="search-icon icon-svg" aria-hidden="true"><use href="#icon-search"/></svg>
+                      <input
+                        type="search"
+                        id="menu-search"
+                        class="input-control"
+                        placeholder="Search coffee, chai, cold brew, burgers, pastries..."
+                        autocomplete="off"
+                        spellcheck="false"
+                      >
+                    </div>
+
+                    <select id="menu-diet-filter" class="select-control orbit-filter-select" aria-label="Filter by dietary type">
+                      <option value="all">All Diet Types</option>
+                      <option value="veg">Veg Only</option>
+                      <option value="non-veg">Non-Veg Only</option>
+                      <option value="egg">Egg Only</option>
+                    </select>
+
+                    <select id="menu-sort-select" class="select-control orbit-filter-select" aria-label="Sort menu items by price">
+                      <option value="default">Name (A–Z)</option>
+                      <option value="price-asc">Price: Low to High</option>
+                      <option value="price-desc">Price: High to Low</option>
+                    </select>
+
+                    <button type="button" class="btn btn-secondary btn-sm" id="menu-reset-btn">Reset</button>
+                  </form>
+                </search>
+
+                <div id="category-cards-grid" class="orbit-cat-strip" role="group" aria-label="Food Categories"></div>
+                <p id="menu-results-summary" class="menu-results-summary" role="status" aria-live="polite"></p>
+              </div>
+
+              <div id="full-menu-grid" class="orbit-menu-grid"></div>
+
+              <div id="menu-empty-state" class="card menu-empty-state" hidden>
+                <h3>No matching menu items found</h3>
+                <p>Try clearing your search term or switching category and Veg / Non-Veg filters.</p>
+                <button type="button" class="btn btn-primary btn-sm" id="menu-empty-reset">Show All Food Items</button>
+              </div>
             </div>
-            <a class="btn btn-primary btn-sm" href="index.html#menu">Explore Menu</a>
+
+            <aside id="my-order-panel" class="my-order-panel" aria-label="My Order">
+              <div class="my-order-header">
+                <div class="my-order-title-wrap">
+                  <h2 class="my-order-title">My Order</h2>
+                  <span id="cart-total-items" class="orbit-tab-count">0</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.4rem;">
+                  <button type="button" class="btn btn-ghost btn-sm" id="cart-clear-btn">Clear</button>
+                  <button type="button" class="dialog-close my-order-mobile-close" data-close-cart aria-label="Close order panel">
+                    <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="my-order-service-box">
+                <div class="order-type-toggle" role="group" aria-label="Service Type">
+                  <button type="button" class="order-type-pill is-active" data-order-type-btn="Table Dine-In" aria-pressed="true">Dine-In</button>
+                  <button type="button" class="order-type-pill" data-order-type-btn="Takeaway" aria-pressed="false">Takeaway</button>
+                </div>
+                <select id="cart-order-type" hidden aria-hidden="true">
+                  <option value="Table Dine-In" selected>Table Dine-In</option>
+                  <option value="Takeaway">Takeaway</option>
+                  <option value="Counter Pickup">Counter Pickup</option>
+                </select>
+                <div id="cart-table-wrap" class="field-group" style="gap:0.25rem;">
+                  <label class="field-label" for="cart-table-number" style="font-size:0.8rem;">Table Number</label>
+                  <select id="cart-table-number" class="select-control">
+                    <option value="Table 01">Table 01</option>
+                    <option value="Table 02">Table 02</option>
+                    <option value="Table 03">Table 03</option>
+                    <option value="Table 04">Table 04</option>
+                    <option value="Table 05">Table 05</option>
+                    <option value="Table 06">Table 06</option>
+                    <option value="Table 07">Table 07</option>
+                    <option value="Table 08">Table 08</option>
+                    <option value="Table 09">Table 09</option>
+                    <option value="Table 10">Table 10</option>
+                    <option value="Table 11">Table 11</option>
+                    <option value="Table 12">Table 12</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="my-order-items-scroll">
+                <div id="cart-empty-state" class="cart-empty-state">
+                  <p>Your order is empty.</p>
+                  <p class="hint">Tap <strong>+</strong> on any menu item to add it here.</p>
+                </div>
+                <ul id="cart-items-list" class="cart-items-list"></ul>
+              </div>
+
+              <div class="my-order-footer">
+                <div id="cart-checkout-banner" class="form-banner" role="status" aria-live="polite" hidden></div>
+                <p id="my-order-notice" class="hint" style="font-size:0.78rem;margin:0;"></p>
+                <div>
+                  <label class="visually-hidden" for="cart-order-notes">Optional order notes</label>
+                  <input id="cart-order-notes" class="input-control" type="text" maxlength="250" placeholder="Optional order notes (e.g., Less sugar)">
+                </div>
+                <div class="my-order-totals">
+                  <div class="my-order-total-line">
+                    <span>Subtotal</span>
+                    <span id="cart-subtotal-value">₹0</span>
+                  </div>
+                  <div class="my-order-total-line" id="cart-discount-row" hidden>
+                    <span>Discount</span>
+                    <span id="cart-discount-value">-₹0</span>
+                  </div>
+                  <div class="my-order-total-line">
+                    <span id="cart-tax-label">Tax</span>
+                    <span id="cart-tax-value">₹0</span>
+                  </div>
+                  <div class="my-order-total-line is-grand">
+                    <span>Total</span>
+                    <strong id="cart-total-value">₹0</strong>
+                  </div>
+                </div>
+                <button type="button" id="cart-place-order-btn" class="orbit-place-order-btn">Place Order</button>
+              </div>
+            </aside>
           </div>
-          <p>Welcome to your protected CafeOrbit customer workspace. Future steps will connect live order placement and order tracking here.</p>
+
+          <div id="my-order-backdrop" class="my-order-backdrop" hidden></div>
+          <div id="mobile-cart-bar" class="mobile-cart-bar" hidden>
+            <div style="display:flex;align-items:center;gap:0.55rem;">
+              <svg class="icon-svg" aria-hidden="true"><use href="#icon-bag"/></svg>
+              <strong id="mobile-cart-summary">0 items · ₹0</strong>
+            </div>
+            <button type="button" class="btn btn-sm" data-open-cart style="background:#FFFFFF;color:#165E3B;border:0;border-radius:9999px;font-weight:700;">View Order</button>
+          </div>
         </section>
 
-        <section class="kpi-grid" aria-label="Customer Summary Slots">
-          <article class="kpi-card">
-            <span class="kpi-label" id="kpi-label-1">Layout Slot 01</span>
-            <strong class="kpi-value" id="kpi-val-1">Account Status</strong>
-            <span class="kpi-delta" id="kpi-note-1">Authenticated via Firebase</span>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label" id="kpi-label-2">Layout Slot 02</span>
-            <strong class="kpi-value" id="kpi-val-2">Cart Preview</strong>
-            <span class="kpi-delta" id="kpi-note-2">Temporary cart ready on menu</span>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label" id="kpi-label-3">Layout Slot 03</span>
-            <strong class="kpi-value" id="kpi-val-3">Order Tracker</strong>
-            <span class="kpi-delta" id="kpi-note-3">Future order tracking slot</span>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label" id="kpi-label-4">Layout Slot 04</span>
-            <strong class="kpi-value" id="kpi-val-4">Order History</strong>
-            <span class="kpi-delta" id="kpi-note-4">Future receipts &amp; favorites slot</span>
-          </article>
+        <!-- Tab 2: Order History, Tracker, Bills, Payments & Profile -->
+        <section id="tab-panel-history" class="orbit-tabpanel" role="tabpanel" aria-labelledby="tab-history-btn" hidden>
+          <section id="customer-workspace-root" style="display:grid;gap:var(--space-4);"></section>
         </section>
-        <section id="customer-workspace-root" style="display:grid;gap:var(--space-4);"></section>
       </main>
     </div>
   </div>
+
+  <!-- Product Details & Variant Selector Dialog -->
+  <dialog id="food-details-dialog" class="orbit-dialog food-detail-dialog" aria-labelledby="detail-food-title" closedby="any">
+    <div class="dialog-header">
+      <h2 id="detail-food-title" class="food-detail-heading">Food Details</h2>
+      <button type="button" class="dialog-close" data-close-details aria-label="Close food details">
+        <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <div class="food-detail-media">
+      <img id="detail-food-image" src="assets/images/food-cortado.jpg" alt="" width="1200" height="896" decoding="async" loading="lazy">
+    </div>
+    <div class="food-detail-badges">
+      <span id="detail-food-category" class="badge badge-neutral">Category</span>
+      <span id="detail-food-type"></span>
+      <span id="detail-food-availability"></span>
+    </div>
+    <div id="detail-variants-wrap" class="field-group" hidden>
+      <label class="field-label" for="detail-variant-select">Size / Variant</label>
+      <select id="detail-variant-select" class="select-control"></select>
+    </div>
+    <div class="food-detail-price-row">
+      <span class="hint">Menu Price</span>
+      <strong id="detail-food-price" class="food-detail-price">₹0</strong>
+    </div>
+    <p id="detail-food-description" class="food-detail-desc"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary btn-sm" data-close-details autofocus>Close</button>
+      <button type="button" class="btn btn-primary btn-sm" id="detail-add-cart-btn">Add to Order</button>
+    </div>
+  </dialog>
 </body>
 </html>

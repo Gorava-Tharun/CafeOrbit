@@ -2,6 +2,7 @@ import { subscribeToRoleOrders, updateOrderStatusRecord } from "../services/orde
 import { subscribeToRoleBills } from "../services/billing-service.js";
 import { subscribeToRolePayments } from "../services/payment-service.js";
 import { subscribeToRoleNotifications } from "../services/notification-service.js";
+import { loadCustomerCheckoutPricing } from "../services/cafe-settings-service.js";
 import { updateOwnCustomerProfile } from "../services/customer-service.js";
 import { describeFirestoreError } from "../services/super-master-service.js";
 import { USER_ROLES } from "../utils/constants.js";
@@ -11,6 +12,9 @@ import { renderBillingManagementModule, openPrintableBillModal } from "./billing
 import { renderPaymentManagementModule } from "./payment-management.js";
 import { renderRoleNotificationCenter } from "./notification-management.js";
 import { initCashierPosTerminal } from "./pos-terminal.js";
+import { createCartManager } from "./cart.js";
+import { initBrowseHistoryTabs, initMenuCatalog } from "./menu-catalog.js";
+import { initStorefrontSettings } from "./storefront-settings.js";
 import { showToast } from "./toast.js";
 
 function sortNewest(list) {
@@ -119,6 +123,24 @@ async function initCustomerWorkspace(mount, session) {
     savingProfile: false,
   };
 
+  const tabsCtrl = initBrowseHistoryTabs({
+    initialTab: window.location.hash === "#order-history" ? "history" : "browse",
+  });
+  const countBadgeEl = document.getElementById("customer-order-count-badge");
+
+  if (document.getElementById("full-menu-grid")) {
+    const cart = createCartManager({
+      onOrderPlaced: () => {
+        cart.closeDrawer?.();
+      },
+    });
+    initMenuCatalog(cart);
+    initStorefrontSettings(cart);
+    loadCustomerCheckoutPricing()
+      .then((pricing) => cart.setCheckoutPricing(pricing))
+      .catch(() => {});
+  }
+
   const notifMount = createEl("div");
   const dataMount = createEl("div");
   dataMount.style.display = "grid";
@@ -127,6 +149,9 @@ async function initCustomerWorkspace(mount, session) {
 
   const render = () => {
     const sortedOrders = sortNewest(state.orders);
+    if (countBadgeEl) {
+      countBadgeEl.textContent = String(sortedOrders.length);
+    }
     const activeOrder = sortedOrders.find(
       (o) => o.orderStatus !== "completed" && o.orderStatus !== "cancelled"
     );
@@ -177,11 +202,10 @@ async function initCustomerWorkspace(mount, session) {
     ordersCard.style.gap = "var(--space-3)";
     const oh = createEl("div", "card-header");
     oh.style.marginBlockEnd = "0";
-    oh.append(
-      createEl("h2", "", "My Orders & History"),
-      createEl("a", "btn btn-primary btn-sm", "Order from Menu")
-    );
-    oh.lastChild.href = "index.html#menu";
+    const browseBtn = createEl("button", "btn btn-primary btn-sm", "Browse Menu");
+    browseBtn.type = "button";
+    browseBtn.addEventListener("click", () => tabsCtrl?.activate("browse"));
+    oh.append(createEl("h2", "", "My Orders & History"), browseBtn);
     ordersCard.append(oh);
 
     if (state.ordersLoading) {

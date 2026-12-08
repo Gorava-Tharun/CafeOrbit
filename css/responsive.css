@@ -137,6 +137,97 @@
     }
   }
 
+  /* Customer Browse & Order Responsive Breakpoints */
+  @media (max-width: 1180px) {
+    .orbit-menu-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 1024px) {
+    .orbit-order-workbench {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .orbit-search-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .orbit-wide-search {
+      grid-column: 1 / -1;
+    }
+
+    .my-order-panel {
+      position: fixed;
+      inset-inline: 0;
+      inset-block-end: 0;
+      inset-block-start: auto;
+      max-block-size: 86dvh;
+      border-radius: 1.35rem 1.35rem 0 0;
+      z-index: 60;
+      transform: translateY(110%);
+      transition: transform var(--duration-base) var(--ease-out);
+      box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.22);
+    }
+
+    .my-order-panel.is-mobile-open {
+      transform: translateY(0);
+    }
+
+    .my-order-panel.is-mobile-open .my-order-items-scroll {
+      max-block-size: 30dvh;
+    }
+
+    .my-order-mobile-close {
+      display: inline-flex;
+    }
+
+    .my-order-backdrop.is-open {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background-color: rgba(24, 34, 28, 0.45);
+      backdrop-filter: blur(2px);
+    }
+
+    .mobile-cart-bar {
+      position: fixed;
+      inset-inline: 0.75rem;
+      inset-block-end: 0.75rem;
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.7rem 1rem;
+      border-radius: 9999px;
+      background-color: #165E3B;
+      color: #FFFFFF;
+      box-shadow: 0 10px 28px rgba(22, 94, 59, 0.35);
+    }
+
+    .mobile-cart-bar[hidden] {
+      display: none;
+    }
+
+    /* Keep toasts above the sticky mobile bottom bar */
+    body.customer-order-page .toast-region,
+    body.storefront-order-page .toast-region {
+      inset-block-end: 5.5rem;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .orbit-menu-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .orbit-search-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   /* Coarse pointer / touch devices */
   @media (pointer: coarse) {
     .input-control,
