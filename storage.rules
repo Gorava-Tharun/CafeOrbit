@@ -8,7 +8,7 @@ service firebase.storage {
     }
 
     function isSuperMaster() {
-      return isSignedIn() && request.auth.token.role == 'super_master';
+      return isSignedIn() && request.auth.token.get('role', '') == 'super_master';
     }
 
     function isValidImage(maxBytes) {

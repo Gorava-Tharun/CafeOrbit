@@ -3,7 +3,14 @@ import {
   filterBills,
   findEligibleOrdersForBilling,
 } from "../utils/billing-validation.js";
-import { formatINR, toDateSafe } from "../utils/super-master-analytics.js";
+import { formatINR } from "../utils/super-master-analytics.js";
+import {
+  createEl,
+  createPaginationBar,
+  formatDateTime,
+  paginateList,
+  showBanner,
+} from "../utils/dom-helpers.js";
 import {
   generateBillFromOrder,
   recordCashPaymentForBill,
@@ -15,38 +22,6 @@ function formatBillMoney(amount, symbol = "₹") {
   if (!symbol || symbol === "₹") return formatINR(amount);
   const num = Number(amount) || 0;
   return `${symbol}${num.toFixed(2)}`;
-}
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "—";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function showBanner(el, state, message) {
-  if (!el) return;
-  if (!message) {
-    el.hidden = true;
-    delete el.dataset.state;
-    el.textContent = "";
-    return;
-  }
-  el.hidden = false;
-  el.dataset.state = state;
-  el.textContent = message;
 }
 
 /**
@@ -71,8 +46,60 @@ function ensureReceiptDialog() {
   closeX.addEventListener("click", () => dialog.close());
   header.append(title, closeX);
 
-  const sheet = createEl("div", "orbit-receipt-sheet");
+  const sheet = createEl("div", "orbit-receipt-sheet is-80mm");
   sheet.id = "orbit-receipt-sheet";
+
+  const toolsBar = createEl("div", "sm-emp-actions orbit-no-print");
+  toolsBar.id = "orbit-receipt-tools";
+  toolsBar.style.justifyContent = "space-between";
+  toolsBar.style.marginBlockEnd = "var(--space-2)";
+
+  const widthGroup = createEl("div", "sm-emp-actions");
+  const btn80 = createEl("button", "btn btn-secondary btn-sm", "80mm");
+  btn80.type = "button";
+  const btn58 = createEl("button", "btn btn-ghost btn-sm", "58mm");
+  btn58.type = "button";
+  const applyWidth = (mode) => {
+    sheet.classList.toggle("is-58mm", mode === "58mm");
+    sheet.classList.toggle("is-80mm", mode === "80mm");
+    btn80.className = `btn ${mode === "80mm" ? "btn-secondary" : "btn-ghost"} btn-sm`;
+    btn58.className = `btn ${mode === "58mm" ? "btn-secondary" : "btn-ghost"} btn-sm`;
+  };
+  btn80.addEventListener("click", () => applyWidth("80mm"));
+  btn58.addEventListener("click", () => applyWidth("58mm"));
+  widthGroup.append(btn80, btn58);
+
+  const splitSelect = createEl("select", "select-control");
+  splitSelect.id = "orbit-receipt-split-select";
+  splitSelect.setAttribute("aria-label", "Split bill across guests");
+  splitSelect.style.maxInlineSize = "170px";
+  [
+    ["1", "Full Bill (1 Guest)"],
+    ["2", "Split ÷ 2 Guests"],
+    ["3", "Split ÷ 3 Guests"],
+    ["4", "Split ÷ 4 Guests"],
+  ].forEach(([v, l]) => {
+    const opt = createEl("option", "", l);
+    opt.value = v;
+    splitSelect.append(opt);
+  });
+  splitSelect.addEventListener("change", () => {
+    const splitRow = document.getElementById("orbit-receipt-split-row");
+    const splitVal = document.getElementById("orbit-receipt-split-val");
+    const splitLabel = document.getElementById("orbit-receipt-split-label");
+    if (!splitRow || !splitVal || !splitLabel) return;
+    const guests = Math.max(1, Number(splitSelect.value) || 1);
+    const total = Number(sheet.dataset.finalTotal || 0);
+    const sym = sheet.dataset.currencySymbol || "₹";
+    if (guests <= 1) {
+      splitRow.hidden = true;
+    } else {
+      splitLabel.textContent = `Split Per Guest (÷ ${guests})`;
+      splitVal.textContent = formatBillMoney(total / guests, sym);
+      splitRow.hidden = false;
+    }
+  });
+  toolsBar.append(widthGroup, splitSelect);
 
   const actions = createEl("div", "dialog-actions orbit-no-print");
   const closeBtn = createEl("button", "btn btn-ghost btn-sm", "Close");
@@ -83,7 +110,7 @@ function ensureReceiptDialog() {
   printBtn.addEventListener("click", () => window.print());
   actions.append(closeBtn, printBtn);
 
-  dialog.append(header, sheet, actions);
+  dialog.append(header, toolsBar, sheet, actions);
   document.body.append(dialog);
   return dialog;
 }
@@ -92,6 +119,10 @@ export function openPrintableBillModal(bill) {
   const dialog = ensureReceiptDialog();
   const sheet = document.getElementById("orbit-receipt-sheet");
   if (!sheet || !bill) return;
+  sheet.dataset.finalTotal = String(bill.finalPayableAmount || 0);
+  sheet.dataset.currencySymbol = bill.currencySymbol || "₹";
+  const splitSelect = document.getElementById("orbit-receipt-split-select");
+  if (splitSelect) splitSelect.value = "1";
 
   const sym = bill.currencySymbol || "₹";
   const brandBlock = createEl("div", "orbit-receipt-head");
@@ -176,6 +207,16 @@ export function openPrintableBillModal(bill) {
     totalsBlock.append(row);
   });
 
+  const splitRow = createEl("div", "orbit-receipt-row");
+  splitRow.id = "orbit-receipt-split-row";
+  splitRow.hidden = true;
+  const splitLabel = createEl("span", "", "Split Per Guest");
+  splitLabel.id = "orbit-receipt-split-label";
+  const splitVal = createEl("strong", "", formatBillMoney(bill.finalPayableAmount, sym));
+  splitVal.id = "orbit-receipt-split-val";
+  splitRow.append(splitLabel, splitVal);
+  totalsBlock.append(splitRow);
+
   const thanks = createEl(
     "p",
     "orbit-receipt-thanks",
@@ -200,6 +241,7 @@ export function renderBillingManagementModule(
     search: "",
     paymentStatus: "all",
     date: "",
+    page: 1,
     bills: [],
     orders: [],
     payments: [],
@@ -438,8 +480,11 @@ export function renderBillingManagementModule(
     });
     thead.append(hr);
 
+    const { pageItems, currentPage } = paginateList(filtered, state.page || 1, 8);
+    state.page = currentPage;
+
     const tbody = createEl("tbody");
-    filtered.forEach((bill) => {
+    pageItems.forEach((bill) => {
       const tr = createEl("tr");
       const idTh = createEl("th", "", bill.billNumber);
       idTh.scope = "row";
@@ -518,19 +563,31 @@ export function renderBillingManagementModule(
 
     table.append(thead, tbody);
     wrapper.append(table);
-    tableMount.replaceChildren(wrapper);
+    const pager = createPaginationBar({
+      totalItems: filtered.length,
+      currentPage,
+      pageSize: 8,
+      onPageChange: (next) => {
+        state.page = next;
+        renderBillsTable();
+      },
+    });
+    tableMount.replaceChildren(wrapper, pager);
   };
 
   searchInput.addEventListener("input", () => {
     state.search = searchInput.value;
+    state.page = 1;
     renderBillsTable();
   });
   statusSelect.addEventListener("change", () => {
     state.paymentStatus = statusSelect.value;
+    state.page = 1;
     renderBillsTable();
   });
   dateInput.addEventListener("change", () => {
     state.date = dateInput.value;
+    state.page = 1;
     renderBillsTable();
   });
 

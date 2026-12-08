@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /super-master.html
+Disallow: /chef.html
+Disallow: /cashier.html
+Disallow: /user.html
+Disallow: /dashboards.html

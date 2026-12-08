@@ -2,31 +2,16 @@ import { subscribeToRoleOrders, updateOrderStatusRecord } from "../services/orde
 import { subscribeToRoleBills } from "../services/billing-service.js";
 import { subscribeToRolePayments } from "../services/payment-service.js";
 import { subscribeToRoleNotifications } from "../services/notification-service.js";
+import { updateOwnCustomerProfile } from "../services/customer-service.js";
 import { describeFirestoreError } from "../services/super-master-service.js";
 import { USER_ROLES } from "../utils/constants.js";
 import { formatINR, toDateSafe } from "../utils/super-master-analytics.js";
+import { createEl, createPaginationBar, formatDateTime, paginateList, showBanner } from "../utils/dom-helpers.js";
 import { renderBillingManagementModule, openPrintableBillModal } from "./billing-management.js";
 import { renderPaymentManagementModule } from "./payment-management.js";
 import { renderRoleNotificationCenter } from "./notification-management.js";
+import { initCashierPosTerminal } from "./pos-terminal.js";
 import { showToast } from "./toast.js";
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "—";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function sortNewest(list) {
   return [...list].sort(
@@ -95,7 +80,7 @@ export async function initRoleWorkspace(access) {
   if (requiredRole === USER_ROLES.USER) {
     const mount = document.getElementById("customer-workspace-root");
     if (!mount) return;
-    await initCustomerWorkspace(mount, uid);
+    await initCustomerWorkspace(mount, session);
   } else if (requiredRole === USER_ROLES.CHEF) {
     const mount = document.getElementById("chef-workspace-root");
     if (!mount) return;
@@ -107,7 +92,16 @@ export async function initRoleWorkspace(access) {
   }
 }
 
-async function initCustomerWorkspace(mount, uid) {
+const CUSTOMER_TRACKER_STEPS = [
+  { key: "pending", label: "Pending" },
+  { key: "accepted", label: "Accepted" },
+  { key: "preparing", label: "Preparing" },
+  { key: "ready", label: "Ready" },
+  { key: "completed", label: "Completed" },
+];
+
+async function initCustomerWorkspace(mount, session) {
+  const uid = session.user.uid;
   const state = {
     ordersLoading: true,
     billsLoading: true,
@@ -115,9 +109,14 @@ async function initCustomerWorkspace(mount, uid) {
     orders: [],
     bills: [],
     payments: [],
+    ordersPage: 1,
     ordersError: null,
     billsError: null,
     paymentsError: null,
+    profileName: session.profile?.fullName || session.user.displayName || "",
+    profilePhone: session.profile?.phone || "",
+    profileBanner: { type: "", msg: "" },
+    savingProfile: false,
   };
 
   const notifMount = createEl("div");
@@ -127,13 +126,59 @@ async function initCustomerWorkspace(mount, uid) {
   mount.replaceChildren(dataMount, notifMount);
 
   const render = () => {
+    const sortedOrders = sortNewest(state.orders);
+    const activeOrder = sortedOrders.find(
+      (o) => o.orderStatus !== "completed" && o.orderStatus !== "cancelled"
+    );
+
+    const trackerCard = createEl("section", "card");
+    trackerCard.style.display = "grid";
+    trackerCard.style.gap = "var(--space-3)";
+    const thHead = createEl("div", "card-header");
+    thHead.style.marginBlockEnd = "0";
+    thHead.append(
+      createEl("h2", "", "Live Active Order Tracker"),
+      createEl(
+        "span",
+        `badge ${activeOrder ? activeOrder.orderStatusMeta.badgeClass : "badge-neutral"}`,
+        activeOrder ? `${activeOrder.orderNumber} · ${activeOrder.orderStatusMeta.label}` : "No Active Order"
+      )
+    );
+    trackerCard.append(thHead);
+
+    if (state.ordersLoading) {
+      trackerCard.append(createEl("p", "hint", "Checking Cloud Firestore for active orders..."));
+    } else if (!activeOrder) {
+      trackerCard.append(
+        createEl("p", "hint", "When you place an order from the menu, live kitchen and counter milestones appear here.")
+      );
+    } else {
+      const meta = createEl(
+        "p",
+        "hint",
+        `${activeOrder.tableNumber ? `${activeOrder.orderType} (${activeOrder.tableNumber})` : activeOrder.orderType} · ${activeOrder.itemsSummary} · Total ${formatINR(activeOrder.totalAmount)}`
+      );
+      const stepper = createEl("div", "order-stepper");
+      const activeIdx = CUSTOMER_TRACKER_STEPS.findIndex((s) => s.key === activeOrder.orderStatus);
+      CUSTOMER_TRACKER_STEPS.forEach((step, idx) => {
+        const cls =
+          idx < activeIdx
+            ? "order-step is-done"
+            : idx === activeIdx
+              ? "order-step is-active"
+              : "order-step";
+        stepper.append(createEl("div", cls, step.label));
+      });
+      trackerCard.append(meta, stepper);
+    }
+
     const ordersCard = createEl("section", "card");
     ordersCard.style.display = "grid";
     ordersCard.style.gap = "var(--space-3)";
     const oh = createEl("div", "card-header");
     oh.style.marginBlockEnd = "0";
     oh.append(
-      createEl("h2", "", "My Orders"),
+      createEl("h2", "", "My Orders & History"),
       createEl("a", "btn btn-primary btn-sm", "Order from Menu")
     );
     oh.lastChild.href = "index.html#menu";
@@ -145,7 +190,7 @@ async function initCustomerWorkspace(mount, uid) {
       ordersCard.append(
         createEl("div", "sm-chart-empty", describeFirestoreError(state.ordersError))
       );
-    } else if (state.orders.length === 0) {
+    } else if (sortedOrders.length === 0) {
       const empty = createEl("div", "sm-chart-empty");
       empty.append(
         createEl("strong", "", "No Orders Yet"),
@@ -153,11 +198,14 @@ async function initCustomerWorkspace(mount, uid) {
       );
       ordersCard.append(empty);
     } else {
+      const pageData = paginateList(sortedOrders, state.ordersPage, 6);
+      state.ordersPage = pageData.page;
+
       const wrap = createEl("div", "table-wrapper");
       const table = createEl("table", "orbit-table");
       const thead = createEl("thead");
       const hr = createEl("tr");
-      ["Order ID", "Items", "Total", "Payment", "Status", "Date"].forEach((c) => {
+      ["Order ID", "Service / Table", "Items", "Total", "Payment", "Status", "Date"].forEach((c) => {
         const th = createEl("th", "", c);
         th.scope = "col";
         hr.append(th);
@@ -165,10 +213,13 @@ async function initCustomerWorkspace(mount, uid) {
       thead.append(hr);
 
       const tbody = createEl("tbody");
-      sortNewest(state.orders).forEach((ord) => {
+      pageData.slice.forEach((ord) => {
         const tr = createEl("tr");
         const th = createEl("th", "", ord.orderNumber);
         th.scope = "row";
+        const svcText = ord.tableNumber ? `${ord.orderType} (${ord.tableNumber})` : ord.orderType;
+        const svcTd = createEl("td", "", svcText);
+        svcTd.dataset.label = "Service / Table";
         const itemsTd = createEl("td", "", ord.itemsSummary);
         itemsTd.dataset.label = "Items";
         const totTd = createEl("td", "", formatINR(ord.totalAmount));
@@ -181,12 +232,23 @@ async function initCustomerWorkspace(mount, uid) {
         stTd.append(createEl("span", `badge ${ord.orderStatusMeta.badgeClass}`, ord.orderStatusMeta.label));
         const dtTd = createEl("td", "", formatDateTime(ord.createdAt));
         dtTd.dataset.label = "Date";
-        tr.append(th, itemsTd, totTd, payTd, stTd, dtTd);
+        tr.append(th, svcTd, itemsTd, totTd, payTd, stTd, dtTd);
         tbody.append(tr);
       });
       table.append(thead, tbody);
       wrap.append(table);
       ordersCard.append(wrap);
+
+      const pager = createPaginationBar({
+        totalItems: pageData.totalItems,
+        currentPage: pageData.page,
+        pageSize: pageData.pageSize,
+        onPageChange: (nextPage) => {
+          state.ordersPage = nextPage;
+          render();
+        },
+      });
+      if (pager) ordersCard.append(pager);
     }
 
     const billsCard = createEl("section", "card");
@@ -256,7 +318,89 @@ async function initCustomerWorkspace(mount, uid) {
       payCard.append(list);
     }
 
-    dataMount.replaceChildren(ordersCard, billsCard, payCard);
+    const profileCard = createEl("section", "card");
+    profileCard.style.display = "grid";
+    profileCard.style.gap = "var(--space-3)";
+    const profHead = createEl("div", "card-header");
+    profHead.style.marginBlockEnd = "0";
+    profHead.append(
+      createEl("h2", "", "My Customer Profile"),
+      createEl("span", "badge badge-neutral", session.user.email || "Verified Account")
+    );
+    const profBanner = createEl("div", "form-banner");
+    profBanner.setAttribute("role", "status");
+    showBanner(profBanner, state.profileBanner.type, state.profileBanner.msg);
+
+    const profForm = createEl("form");
+    profForm.style.display = "grid";
+    profForm.style.gap = "var(--space-3)";
+    const profGrid = createEl("div", "form-grid-2");
+
+    const nameField = createEl("div", "field-group");
+    const nameLbl = createEl("label", "field-label", "Full Name");
+    nameLbl.setAttribute("for", "cust-self-name");
+    const nameIn = createEl("input", "input-control");
+    nameIn.id = "cust-self-name";
+    nameIn.type = "text";
+    nameIn.required = true;
+    nameIn.minLength = 2;
+    nameIn.value = state.profileName;
+    nameIn.addEventListener("input", () => {
+      state.profileName = nameIn.value;
+    });
+    nameField.append(nameLbl, nameIn);
+
+    const phoneField = createEl("div", "field-group");
+    const phoneLbl = createEl("label", "field-label", "Mobile Number");
+    phoneLbl.setAttribute("for", "cust-self-phone");
+    const phoneIn = createEl("input", "input-control");
+    phoneIn.id = "cust-self-phone";
+    phoneIn.type = "tel";
+    phoneIn.required = true;
+    phoneIn.value = state.profilePhone;
+    phoneIn.addEventListener("input", () => {
+      state.profilePhone = phoneIn.value;
+    });
+    phoneField.append(phoneLbl, phoneIn);
+    profGrid.append(nameField, phoneField);
+
+    const saveProfBtn = createEl(
+      "button",
+      "btn btn-primary btn-sm",
+      state.savingProfile ? "Saving Profile..." : "Save Profile Changes"
+    );
+    saveProfBtn.type = "submit";
+    saveProfBtn.disabled = state.savingProfile;
+    saveProfBtn.style.justifySelf = "start";
+
+    profForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      state.savingProfile = true;
+      state.profileBanner = { type: "", msg: "" };
+      render();
+      try {
+        const updated = await updateOwnCustomerProfile({
+          fullName: state.profileName,
+          phone: state.profilePhone,
+        });
+        state.profileName = updated.fullName;
+        state.profilePhone = updated.phone;
+        state.profileBanner = { type: "success", msg: "Profile updated in Cloud Firestore." };
+        const navName = document.getElementById("profile-name");
+        if (navName) navName.textContent = updated.fullName;
+        showToast({ title: "Profile Updated", message: updated.fullName, variant: "success" });
+      } catch (err) {
+        state.profileBanner = { type: "error", msg: err?.message || "Unable to save profile." };
+      } finally {
+        state.savingProfile = false;
+        render();
+      }
+    });
+
+    profForm.append(profGrid, saveProfBtn);
+    profileCard.append(profHead, profBanner, profForm);
+
+    dataMount.replaceChildren(trackerCard, ordersCard, billsCard, payCard, profileCard);
   };
 
   render();
@@ -315,112 +459,226 @@ async function initCustomerWorkspace(mount, uid) {
   });
 }
 
+function formatElapsedTimer(createdAt) {
+  const start = toDateSafe(createdAt);
+  if (!start) return { text: "0m", urgent: false, ms: 0 };
+  const diffMins = Math.max(0, Math.floor((Date.now() - start.getTime()) / 60000));
+  const text =
+    diffMins < 1
+      ? "<1m"
+      : diffMins < 60
+        ? `${diffMins}m`
+        : `${Math.floor(diffMins / 60)}h ${diffMins % 60}m`;
+  return { text, urgent: diffMins >= 15, ms: start.getTime() };
+}
+
 async function initChefWorkspace(mount, uid) {
-  const state = { loading: true, error: null, orders: [] };
+  const state = { loading: true, error: null, orders: [], historyPage: 1 };
   const queueMount = createEl("div");
   queueMount.style.display = "grid";
   queueMount.style.gap = "var(--space-5)";
   const notifMount = createEl("div");
   mount.replaceChildren(queueMount, notifMount);
 
-  const render = () => {
-    const queue = sortNewest(
-      state.orders.filter((o) =>
-        o.orderStatus === "accepted" ||
-        o.orderStatus === "preparing" ||
-        o.orderStatus === "ready"
+  const buildTicket = (ord) => {
+    const ticket = createEl("article", "kds-ticket");
+    const timer = formatElapsedTimer(ord.createdAt);
+
+    const head = createEl("div", "kds-ticket-head");
+    const leftHead = createEl("div");
+    leftHead.append(
+      createEl("strong", "", ord.orderNumber),
+      createEl(
+        "span",
+        "hint",
+        ` · ${ord.tableNumber ? `${ord.orderType} (${ord.tableNumber})` : ord.orderType}`
       )
     );
-    const acceptedCount = queue.filter((o) => o.orderStatus === "accepted").length;
-    const preparingCount = queue.filter((o) => o.orderStatus === "preparing").length;
-    const readyCount = queue.filter((o) => o.orderStatus === "ready").length;
+    const timerBadge = createEl("span", `kds-timer${timer.urgent ? " is-urgent" : ""}`, `Prep: ${timer.text}`);
+    if (timer.ms) timerBadge.dataset.kdsStartMs = String(timer.ms);
+    head.append(leftHead, timerBadge);
+
+    const customerLine = createEl("div", "hint", `${ord.customerName} · ${formatDateTime(ord.createdAt)}`);
+
+    const itemsUl = createEl("ul", "kds-items-list");
+    if (ord.items.length > 0) {
+      ord.items.forEach((it) => {
+        itemsUl.append(createEl("li", "", `${it.quantity}× ${it.name}`));
+      });
+    } else {
+      itemsUl.append(createEl("li", "", ord.itemsSummary));
+    }
+
+    ticket.append(head, customerLine, itemsUl);
+
+    if (ord.notes) {
+      const noteEl = createEl("div", "badge badge-warning", `Note: ${ord.notes}`);
+      noteEl.style.justifySelf = "start";
+      ticket.append(noteEl);
+    }
+
+    const actions = createEl("div", "sm-emp-actions");
+    actions.append(createEl("span", `badge ${ord.orderStatusMeta.badgeClass}`, ord.orderStatusMeta.label));
+
+    const attachActionBtn = (label, nextStatus, toastTitle, noteText, btnClass = "btn-primary") => {
+      const btn = createEl("button", `btn ${btnClass} btn-sm`, label);
+      btn.type = "button";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await updateOrderStatusRecord(ord.id, nextStatus, { note: noteText });
+          showToast({ title: toastTitle, message: ord.orderNumber, variant: "success" });
+        } catch (err) {
+          showToast({ title: "Update Failed", message: err?.message || "Permission denied.", variant: "error" });
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      actions.append(btn);
+    };
+
+    if (ord.orderStatus === "pending") {
+      attachActionBtn("Accept Order", "accepted", "Order Accepted", "Chef accepted incoming ticket", "btn-secondary");
+    } else if (ord.orderStatus === "accepted") {
+      attachActionBtn("Start Preparing", "preparing", "Ticket Preparing", "Chef started preparation");
+    } else if (ord.orderStatus === "preparing") {
+      attachActionBtn("Mark Ready", "ready", "Order Ready", "Marked ready at kitchen pass");
+    }
+
+    ticket.append(actions);
+    return ticket;
+  };
+
+  const render = () => {
+    const incoming = sortNewest(
+      state.orders.filter((o) => o.orderStatus === "pending" || o.orderStatus === "accepted")
+    );
+    const preparing = sortNewest(state.orders.filter((o) => o.orderStatus === "preparing"));
+    const ready = sortNewest(state.orders.filter((o) => o.orderStatus === "ready"));
+    const history = sortNewest(
+      state.orders.filter((o) => o.orderStatus === "completed" || o.orderStatus === "cancelled")
+    );
 
     const kpis = createEl("section", "kpi-grid");
     [
-      ["Accepted Tickets", state.loading ? "..." : state.error ? "Unavailable" : String(acceptedCount), "Ready to start cooking"],
-      ["Preparing", state.loading ? "..." : state.error ? "Unavailable" : String(preparingCount), "Currently on station"],
-      ["Ready for Pickup", state.loading ? "..." : state.error ? "Unavailable" : String(readyCount), "Awaiting cashier handover"],
+      ["Incoming Tickets", state.loading ? "..." : state.error ? "Unavailable" : String(incoming.length), "Pending acceptance or prep"],
+      ["Preparing", state.loading ? "..." : state.error ? "Unavailable" : String(preparing.length), "Currently on station"],
+      ["Ready for Pickup", state.loading ? "..." : state.error ? "Unavailable" : String(ready.length), "Awaiting cashier handover"],
+      ["Order History", state.loading ? "..." : state.error ? "Unavailable" : String(history.length), "Completed / closed tickets"],
     ].forEach(([l, v, n]) => {
       const c = createEl("article", "kpi-card");
       c.append(createEl("span", "kpi-label", l), createEl("strong", "kpi-value", v), createEl("span", "kpi-delta", n));
       kpis.append(c);
     });
 
-    const queueCard = createEl("section", "card");
-    queueCard.style.display = "grid";
-    queueCard.style.gap = "var(--space-3)";
-    const h = createEl("div", "card-header");
-    h.style.marginBlockEnd = "0";
-    h.append(createEl("h2", "", "Kitchen Order Queue"), createEl("span", "badge badge-gold", "Live Firestore KOT"));
-    queueCard.append(h);
+    const boardWrap = createEl("section");
+    boardWrap.style.display = "grid";
+    boardWrap.style.gap = "var(--space-3)";
 
     if (state.loading) {
-      queueCard.append(createEl("p", "hint", "Loading accepted kitchen orders from Cloud Firestore..."));
+      boardWrap.append(createEl("div", "card", "Loading live kitchen orders from Cloud Firestore..."));
     } else if (state.error) {
-      queueCard.append(createEl("div", "sm-chart-empty", describeFirestoreError(state.error)));
-    } else if (queue.length === 0) {
-      queueCard.append(createEl("div", "sm-chart-empty", "No accepted or active kitchen orders in Firestore right now."));
+      boardWrap.append(createEl("div", "sm-chart-empty", describeFirestoreError(state.error)));
     } else {
-      const list = createEl("div", "notification-list");
-      queue.forEach((ord) => {
-        const row = createEl("div", "notification-item");
-        row.style.display = "flex";
-        row.style.flexWrap = "wrap";
-        row.style.justifyContent = "space-between";
-        row.style.alignItems = "center";
-        row.style.gap = "var(--space-3)";
-
-        const info = createEl("div");
-        info.append(
-          createEl("strong", "", `${ord.orderNumber} · ${ord.customerName} (${ord.orderType})`),
-          createEl("div", "hint", `${ord.itemsSummary} · ${formatDateTime(ord.createdAt)}`)
+      const board = createEl("div", "kds-board");
+      [
+        { title: "New & Accepted", badgeClass: "badge-warning", list: incoming, emptyText: "No incoming orders right now." },
+        { title: "Preparing", badgeClass: "badge-gold", list: preparing, emptyText: "No orders currently cooking." },
+        { title: "Ready for Pass", badgeClass: "badge-success", list: ready, emptyText: "No orders waiting on pass." },
+      ].forEach((laneSpec) => {
+        const lane = createEl("article", "kds-lane");
+        const head = createEl("div", "kds-lane-head");
+        head.append(
+          createEl("h2", "", laneSpec.title),
+          createEl("span", `badge ${laneSpec.badgeClass}`, String(laneSpec.list.length))
         );
+        lane.append(head);
 
-        const actions = createEl("div", "sm-emp-actions");
-        actions.append(createEl("span", `badge ${ord.orderStatusMeta.badgeClass}`, ord.orderStatusMeta.label));
-
-        if (ord.orderStatus === "accepted") {
-          const btn = createEl("button", "btn btn-primary btn-sm", "Start Preparing");
-          btn.type = "button";
-          btn.addEventListener("click", async () => {
-            btn.disabled = true;
-            try {
-              await updateOrderStatusRecord(ord.id, "preparing", { note: "Chef started preparation" });
-              showToast({ title: "Ticket Preparing", message: ord.orderNumber, variant: "success" });
-            } catch (err) {
-              showToast({ title: "Update Failed", message: err?.message || "Permission denied.", variant: "error" });
-            } finally {
-              btn.disabled = false;
-            }
-          });
-          actions.append(btn);
-        } else if (ord.orderStatus === "preparing") {
-          const btn = createEl("button", "btn btn-primary btn-sm", "Mark Ready");
-          btn.type = "button";
-          btn.addEventListener("click", async () => {
-            btn.disabled = true;
-            try {
-              await updateOrderStatusRecord(ord.id, "ready", { note: "Marked ready at kitchen pass" });
-              showToast({ title: "Order Ready", message: ord.orderNumber, variant: "success" });
-            } catch (err) {
-              showToast({ title: "Update Failed", message: err?.message || "Permission denied.", variant: "error" });
-            } finally {
-              btn.disabled = false;
-            }
-          });
-          actions.append(btn);
+        if (laneSpec.list.length === 0) {
+          lane.append(createEl("p", "hint", laneSpec.emptyText));
+        } else {
+          laneSpec.list.forEach((ord) => lane.append(buildTicket(ord)));
         }
-
-        row.append(info, actions);
-        list.append(row);
+        board.append(lane);
       });
-      queueCard.append(list);
+      boardWrap.append(board);
     }
 
-    queueMount.replaceChildren(kpis, queueCard);
+    // Chef Order History Table (Paginated)
+    const historyCard = createEl("section", "card");
+    historyCard.style.display = "grid";
+    historyCard.style.gap = "var(--space-3)";
+    const hh = createEl("div", "card-header");
+    hh.style.marginBlockEnd = "0";
+    hh.append(createEl("h2", "", "Kitchen Order History"), createEl("span", "badge badge-neutral", `${history.length} total`));
+    historyCard.append(hh);
+
+    if (history.length === 0) {
+      historyCard.append(createEl("p", "hint", "Completed kitchen tickets appear here once orders finish."));
+    } else {
+      const pageData = paginateList(history, state.historyPage, 6);
+      state.historyPage = pageData.page;
+      const wrap = createEl("div", "table-wrapper");
+      const tbl = createEl("table", "orbit-table");
+      const thead = createEl("thead");
+      const hr = createEl("tr");
+      ["Order ID", "Service / Table", "Items", "Status", "Time"].forEach((c) => {
+        const th = createEl("th", "", c);
+        th.scope = "col";
+        hr.append(th);
+      });
+      thead.append(hr);
+      const tbody = createEl("tbody");
+      pageData.slice.forEach((ord) => {
+        const tr = createEl("tr");
+        const th = createEl("th", "", ord.orderNumber);
+        th.scope = "row";
+        const svc = createEl("td", "", ord.tableNumber ? `${ord.orderType} (${ord.tableNumber})` : ord.orderType);
+        svc.dataset.label = "Service / Table";
+        const itemsTd = createEl("td", "", ord.itemsSummary);
+        itemsTd.dataset.label = "Items";
+        const stTd = createEl("td");
+        stTd.dataset.label = "Status";
+        stTd.append(createEl("span", `badge ${ord.orderStatusMeta.badgeClass}`, ord.orderStatusMeta.label));
+        const dtTd = createEl("td", "", formatDateTime(ord.createdAt));
+        dtTd.dataset.label = "Time";
+        tr.append(th, svc, itemsTd, stTd, dtTd);
+        tbody.append(tr);
+      });
+      tbl.append(thead, tbody);
+      wrap.append(tbl);
+      historyCard.append(wrap);
+
+      const pager = createPaginationBar({
+        totalItems: pageData.totalItems,
+        currentPage: pageData.page,
+        pageSize: pageData.pageSize,
+        onPageChange: (nextPage) => {
+          state.historyPage = nextPage;
+          render();
+        },
+      });
+      if (pager) historyCard.append(pager);
+    }
+
+    queueMount.replaceChildren(kpis, boardWrap, historyCard);
   };
 
   render();
+
+  if (!mount._kdsTimerStarted) {
+    mount._kdsTimerStarted = true;
+    setInterval(() => {
+      queueMount.querySelectorAll("[data-kds-start-ms]").forEach((badge) => {
+        const ms = Number(badge.dataset.kdsStartMs);
+        if (!ms) return;
+        const timer = formatElapsedTimer(new Date(ms));
+        badge.textContent = `Prep: ${timer.text}`;
+        badge.className = `kds-timer${timer.urgent ? " is-urgent" : ""}`;
+      });
+    }, 30000);
+  }
+
   await attachRoleNotifications({
     inboxMountEl: notifMount,
     role: USER_ROLES.CHEF,
@@ -450,6 +708,7 @@ async function initCashierWorkspace(mount, session) {
     ordersLoading: true,
     billsLoading: true,
     paymentsLoading: true,
+    queuePage: 1,
     orders: [],
     bills: [],
     payments: [],
@@ -458,11 +717,14 @@ async function initCashierWorkspace(mount, session) {
     paymentsError: null,
   };
 
+  const posMount = createEl("div");
   const ordersMount = createEl("div");
   const billingMount = createEl("div");
   const paymentsMount = createEl("div");
   const notifMount = createEl("div");
-  mount.replaceChildren(ordersMount, billingMount, paymentsMount, notifMount);
+  mount.replaceChildren(posMount, ordersMount, billingMount, paymentsMount, notifMount);
+
+  await initCashierPosTerminal(posMount);
 
   const renderOrders = () => {
     const queue = sortNewest(
@@ -488,8 +750,10 @@ async function initCashierWorkspace(mount, session) {
     } else if (queue.length === 0) {
       card.append(createEl("div", "sm-chart-empty", "No pending or ready orders in Firestore right now."));
     } else {
+      const { pageItems, currentPage } = paginateList(queue, state.queuePage || 1, 6);
+      state.queuePage = currentPage;
       const list = createEl("div", "notification-list");
-      queue.slice(0, 12).forEach((ord) => {
+      pageItems.forEach((ord) => {
         const row = createEl("div", "notification-item");
         row.style.display = "flex";
         row.style.flexWrap = "wrap";
@@ -497,10 +761,14 @@ async function initCashierWorkspace(mount, session) {
         row.style.alignItems = "center";
         row.style.gap = "var(--space-3)";
 
+        const serviceLabel = ord.tableNumber
+          ? `${ord.orderType} (${ord.tableNumber})`
+          : ord.orderType || "Counter Pickup";
+
         const info = createEl("div");
         info.append(
           createEl("strong", "", `${ord.orderNumber} · ${ord.customerName} · ${formatINR(ord.totalAmount)}`),
-          createEl("div", "hint", `${ord.itemsSummary} · Payment: ${ord.paymentMeta.label}`)
+          createEl("div", "hint", `${serviceLabel} · ${ord.itemsSummary} · Payment: ${ord.paymentMeta.label}`)
         );
 
         const actions = createEl("div", "sm-emp-actions");
@@ -541,7 +809,16 @@ async function initCashierWorkspace(mount, session) {
         row.append(info, actions);
         list.append(row);
       });
-      card.append(list);
+      const pager = createPaginationBar({
+        totalItems: queue.length,
+        currentPage,
+        pageSize: 6,
+        onPageChange: (next) => {
+          state.queuePage = next;
+          renderOrders();
+        },
+      });
+      card.append(list, pager);
     }
 
     ordersMount.replaceChildren(card);

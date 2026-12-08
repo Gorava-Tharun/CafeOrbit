@@ -5,7 +5,14 @@ import {
   computeCustomerEngagement,
   filterAndSortCustomers,
 } from "../utils/customer-validation.js";
-import { formatINR, normalizeOrderStatus, toDateSafe } from "../utils/super-master-analytics.js";
+import { formatINR } from "../utils/super-master-analytics.js";
+import {
+  createEl,
+  createPaginationBar,
+  formatDateTime,
+  paginateList,
+  showBanner,
+} from "../utils/dom-helpers.js";
 import { attachFieldValidators, validateFormAndFocus } from "../utils/validation.js";
 import {
   CUSTOMER_AUTH_ADMIN_BACKEND_URL,
@@ -13,38 +20,6 @@ import {
   updateCustomerProfileByOwner,
 } from "../services/customer-service.js";
 import { showToast } from "./toast.js";
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "—";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function showBanner(el, state, message) {
-  if (!el) return;
-  if (!message) {
-    el.hidden = true;
-    delete el.dataset.state;
-    el.textContent = "";
-    return;
-  }
-  el.hidden = false;
-  el.dataset.state = state;
-  el.textContent = message;
-}
 
 /**
  * Renders the Step 15 Customer Management System inside `#sm-view-customers`.
@@ -66,6 +41,7 @@ export function renderCustomerManagementModule(
     status: "all",
     date: "",
     sort: "newest",
+    page: 1,
     customers: [],
     orders: [],
     bills: [],
@@ -254,8 +230,11 @@ export function renderCustomerManagementModule(
     });
     thead.append(hr);
 
+    const { pageItems, currentPage } = paginateList(filtered, state.page || 1, 10);
+    state.page = currentPage;
+
     const tbody = createEl("tbody");
-    filtered.forEach((cust) => {
+    pageItems.forEach((cust) => {
       const tr = createEl("tr");
       const idTh = createEl("th", "", cust.uid.slice(0, 12));
       idTh.scope = "row";
@@ -302,23 +281,36 @@ export function renderCustomerManagementModule(
 
     table.append(thead, tbody);
     wrapper.append(table);
-    tableMount.replaceChildren(wrapper);
+    const pager = createPaginationBar({
+      totalItems: filtered.length,
+      currentPage,
+      pageSize: 10,
+      onPageChange: (next) => {
+        state.page = next;
+        renderTable();
+      },
+    });
+    tableMount.replaceChildren(wrapper, pager);
   };
 
   searchInput.addEventListener("input", () => {
     state.search = searchInput.value;
+    state.page = 1;
     renderTable();
   });
   statusSelect.addEventListener("change", () => {
     state.status = statusSelect.value;
+    state.page = 1;
     renderTable();
   });
   dateInput.addEventListener("change", () => {
     state.date = dateInput.value;
+    state.page = 1;
     renderTable();
   });
   sortSelect.addEventListener("change", () => {
     state.sort = sortSelect.value;
+    state.page = 1;
     renderTable();
   });
 

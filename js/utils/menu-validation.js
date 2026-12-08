@@ -282,13 +282,25 @@ export function validateMenuItemDraft(
   };
 }
 
-export function effectiveItemPrice(item) {
+export function normalizeVariants(rawVariants) {
+  if (!Array.isArray(rawVariants)) return [];
+  return rawVariants
+    .map((v) => ({
+      label: String(v?.label || v?.name || "").trim(),
+      priceDelta: Number(v?.priceDelta ?? 0) || 0,
+    }))
+    .filter((v) => v.label.length > 0 && Number.isFinite(v.priceDelta) && v.priceDelta >= 0);
+}
+
+export function effectiveItemPrice(item, variantLabel = "") {
   const regular = Number(item?.price) || 0;
   const discount = Number(item?.discountPrice);
-  if (Number.isFinite(discount) && discount > 0 && discount <= regular) {
-    return discount;
-  }
-  return regular;
+  const base =
+    Number.isFinite(discount) && discount > 0 && discount <= regular ? discount : regular;
+  const cleanVariant = String(variantLabel || "").trim();
+  if (!cleanVariant || !Array.isArray(item?.variants)) return base;
+  const matched = item.variants.find((v) => v.label === cleanVariant);
+  return matched ? Number((base + matched.priceDelta).toFixed(2)) : base;
 }
 
 /**
@@ -304,6 +316,7 @@ export function normalizeCatalogItem(docData) {
       ? Number(rawDiscount)
       : null;
   const foodType = FOOD_TYPES.includes(docData?.foodType) ? docData.foodType : "Vegetarian";
+  const variants = normalizeVariants(docData?.variants);
   const dietShort =
     foodType === "Non-Vegetarian" ? "Non-Veg" : foodType === "Egg" ? "Egg" : "Veg";
   const prepMins = Number(docData?.preparationTime) || 5;
@@ -327,6 +340,7 @@ export function normalizeCatalogItem(docData) {
     price: effectiveItemPrice({ price: regularPrice, discountPrice }),
     regularPrice,
     discountPrice,
+    variants,
     foodType,
     type: dietShort,
     preparationTime: prepMins,

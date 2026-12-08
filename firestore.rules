@@ -9,7 +9,7 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isSignedIn() && request.auth.token.role == role;
+      return isSignedIn() && request.auth.token.get('role', '') == role;
     }
 
     function isSuperMaster() {
@@ -46,9 +46,10 @@ service cloud.firestore {
         && request.resource.data.email is string
         && request.resource.data.phone is string;
 
-      // Customers may only update safe personal profile fields; never role/uid/email/isActive
+      // Customers may only update safe personal profile fields while active; never role/uid/email/isActive
       allow update: if (
         isSelf(uid)
+        && resource.data.isActive == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone', 'photoURL', 'updatedAt'])
         && request.resource.data.role == resource.data.role
         && request.resource.data.uid == resource.data.uid
@@ -74,17 +75,51 @@ service cloud.firestore {
       allow create, update, delete: if isSuperMaster();
     }
 
-    // 4. Orders (Customers read/create their own; Chef/Cashier/Super Master manage fulfillment)
+    // 4. Orders (Customers read/create their own; Chef/Cashier/Super Master manage strictly permitted transitions)
     match /orders/{orderId} {
       allow read: if isStaff() || (isSignedIn() && resource.data.customerId == request.auth.uid);
 
       allow create: if isSignedIn()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.status == 'pending'
+        && (
+          (request.resource.data.customerId == request.auth.uid
+            && request.resource.data.status == 'pending')
+          || ((isCashier() || isSuperMaster())
+            && request.resource.data.status in ['pending', 'accepted'])
+        )
+        && request.resource.data.paymentStatus == 'pending'
         && request.resource.data.items is list
-        && request.resource.data.items.size() > 0;
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 50
+        && request.resource.data.subtotal is number
+        && request.resource.data.subtotal >= 0
+        && request.resource.data.taxAmount is number
+        && request.resource.data.taxAmount >= 0
+        && request.resource.data.discountAmount is number
+        && request.resource.data.discountAmount >= 0
+        && request.resource.data.totalAmount is number
+        && request.resource.data.totalAmount >= 0;
 
-      allow update: if isStaff();
+      allow update: if (
+        isSuperMaster()
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.totalAmount is number
+        && request.resource.data.totalAmount >= 0
+      ) || (
+        isChef()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'statusNote', 'timeline', 'updatedByUid', 'updatedBy', 'updatedByRole', 'updatedAt'
+        ])
+        && request.resource.data.status in ['accepted', 'preparing', 'ready']
+      ) || (
+        isCashier()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'statusNote', 'paymentStatus', 'paymentMethod', 'timeline',
+          'updatedByUid', 'updatedBy', 'updatedByRole', 'completedAt', 'cancelledAt', 'updatedAt'
+        ])
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.totalAmount == resource.data.totalAmount
+      );
+
       allow delete: if isSuperMaster();
     }
 
@@ -112,18 +147,31 @@ service cloud.firestore {
       allow write: if isSuperMaster();
     }
 
-    // 6. Billing & Payments (Cashier & Super Master manage; Customers read their own)
+    // 6. Billing & Payments (Cashier & Super Master manage with numeric invariants; Customers read their own)
     match /bills/{billId} {
       allow read: if isCashier() || isSuperMaster()
         || (isSignedIn() && resource.data.customerId == request.auth.uid);
-      allow create, update: if isCashier() || isSuperMaster();
+      allow create, update: if (isCashier() || isSuperMaster())
+        && request.resource.data.subtotal is number
+        && request.resource.data.subtotal >= 0
+        && request.resource.data.taxAmount is number
+        && request.resource.data.taxAmount >= 0
+        && request.resource.data.finalPayableAmount is number
+        && request.resource.data.finalPayableAmount >= 0
+        && request.resource.data.paymentStatus in ['pending', 'paid', 'refunded'];
       allow delete: if isSuperMaster();
     }
 
     match /payments/{paymentId} {
       allow read: if isCashier() || isSuperMaster()
         || (isSignedIn() && resource.data.customerId == request.auth.uid);
-      allow create, update: if isCashier() || isSuperMaster();
+      allow create, update: if (isCashier() || isSuperMaster())
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && request.resource.data.refundedAmount is number
+        && request.resource.data.refundedAmount >= 0
+        && request.resource.data.refundedAmount <= request.resource.data.amount
+        && request.resource.data.status in ['successful', 'pending', 'failed', 'refunded'];
       allow delete: if isSuperMaster();
     }
 
@@ -131,9 +179,9 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow read: if isSuperMaster()
         || (isSignedIn() && resource.data.recipientId == request.auth.uid)
-        || (isSignedIn() && resource.data.targetRole == request.auth.token.role)
+        || (isSignedIn() && resource.data.targetRole == request.auth.token.get('role', ''))
         || (isSignedIn() && resource.data.targetRole == 'all_employees' && isStaff())
-        || (isSignedIn() && resource.data.targetRole == 'all_customers');
+        || (isSignedIn() && resource.data.targetRole == 'all_customers' && !isStaff());
 
       allow update: if isSuperMaster()
         || (
@@ -144,11 +192,14 @@ service cloud.firestore {
         || (
           isSignedIn()
           && (
-            resource.data.targetRole == request.auth.token.role
+            resource.data.targetRole == request.auth.token.get('role', '')
             || (resource.data.targetRole == 'all_employees' && isStaff())
-            || resource.data.targetRole == 'all_customers'
+            || (resource.data.targetRole == 'all_customers' && !isStaff())
           )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'readAt'])
+          && request.resource.data.readBy is list
+          && request.auth.uid in request.resource.data.readBy
+          && request.resource.data.readBy.hasAll(resource.data.readBy)
         );
 
       allow create, delete: if isSuperMaster();

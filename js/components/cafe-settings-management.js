@@ -12,27 +12,8 @@ import {
   uploadCafeLogoFile,
 } from "../services/cafe-settings-service.js";
 import { describeFirestoreError } from "../services/super-master-service.js";
-import { toDateSafe } from "../utils/super-master-analytics.js";
+import { createEl, formatDateTime } from "../utils/dom-helpers.js";
 import { showToast } from "./toast.js";
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "Not saved yet";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function cloneSettings(s) {
   return JSON.parse(JSON.stringify(s));

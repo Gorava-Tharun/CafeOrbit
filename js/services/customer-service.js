@@ -27,6 +27,35 @@ async function assertSuperMasterSession() {
 }
 
 /**
+ * Allows an active signed-in customer to update strictly their own safe profile
+ * fields (`fullName`, `phone`, `updatedAt`) matching `firestore.rules`.
+ */
+export async function updateOwnCustomerProfile(input) {
+  const session = await getVerifiedSession(true);
+  if (!session?.isVerified || !session.user) {
+    const err = new Error("Please sign in to update your profile.");
+    err.code = "cafeorbit/auth-required";
+    throw err;
+  }
+  const check = validateCustomerProfileEdit({ ...input, notes: "" });
+  if (!check.valid) {
+    const err = new Error(Object.values(check.errors)[0] || "Invalid profile details.");
+    err.code = "cafeorbit/validation-error";
+    err.fieldErrors = check.errors;
+    throw err;
+  }
+  const { db, sdk } = await getFirebaseServices();
+  const { doc, updateDoc, serverTimestamp } = sdk.firestore;
+  const patch = {
+    fullName: check.sanitized.fullName,
+    phone: check.sanitized.phone,
+    updatedAt: serverTimestamp(),
+  };
+  await updateDoc(doc(db, COLLECTIONS.USERS, session.user.uid), patch);
+  return patch;
+}
+
+/**
  * Updates permitted profile fields (`fullName`, `phone`, `notes`, `updatedAt`)
  * in `users/{uid}` without ever touching `role`, `uid`, or Auth privileges.
  */

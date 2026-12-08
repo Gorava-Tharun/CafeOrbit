@@ -3,8 +3,6 @@ import { canAccessRoleRoute, resolveRolePage } from "../utils/role-routing.js";
 import { enforceProtectedDashboardAccess } from "../utils/auth-guard.js";
 import { logoutCurrentUser } from "../services/auth-service.js";
 import { showToast } from "./toast.js";
-import { initSuperMasterDashboard } from "./super-master-dashboard.js";
-import { initRoleWorkspace } from "./role-workspaces.js";
 
 const ROLE_SHELLS = Object.freeze({
   [USER_ROLES.SUPER_MASTER]: {
@@ -166,8 +164,10 @@ export async function initDashboardShell() {
   });
 
   if (requiredRole === USER_ROLES.SUPER_MASTER && document.getElementById("sm-section-nav")) {
+    const { initSuperMasterDashboard } = await import("./super-master-dashboard.js");
     await initSuperMasterDashboard(access);
   } else {
+    const { initRoleWorkspace } = await import("./role-workspaces.js");
     await initRoleWorkspace(access);
   }
 }

@@ -7,46 +7,20 @@ import {
 import {
   ORDER_STATUS_BUCKETS,
   formatINR,
-  toDateSafe,
 } from "../utils/super-master-analytics.js";
+import {
+  createEl,
+  createPaginationBar,
+  formatDateTime,
+  paginateList,
+  showBanner,
+} from "../utils/dom-helpers.js";
 import { USER_ROLES } from "../utils/constants.js";
 import {
   updateOrderPaymentStatusRecord,
   updateOrderStatusRecord,
 } from "../services/order-service.js";
 import { showToast } from "./toast.js";
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "—";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function showBanner(el, state, message) {
-  if (!el) return;
-  if (!message) {
-    el.hidden = true;
-    delete el.dataset.state;
-    el.textContent = "";
-    return;
-  }
-  el.hidden = false;
-  el.dataset.state = state;
-  el.textContent = message;
-}
 
 /**
  * Renders the Step 12 Order Management System inside `#sm-view-orders`:
@@ -73,6 +47,7 @@ export function renderOrderManagementModule(
     paymentStatus: "all",
     date: "",
     sort: "newest",
+    page: 1,
     orders: [],
     includeCustomerPhone: isAuthorizedSuperMaster,
     onRefresh,
@@ -259,8 +234,11 @@ export function renderOrderManagementModule(
     });
     thead.append(headRow);
 
+    const { pageItems, currentPage } = paginateList(filtered, state.page || 1, 10);
+    state.page = currentPage;
+
     const tbody = createEl("tbody");
-    filtered.forEach((order) => {
+    pageItems.forEach((order) => {
       const tr = createEl("tr");
       const idTh = createEl("th", "", order.orderNumber);
       idTh.scope = "row";
@@ -319,27 +297,41 @@ export function renderOrderManagementModule(
 
     table.append(thead, tbody);
     wrapper.append(table);
-    tableMount.replaceChildren(wrapper);
+    const pager = createPaginationBar({
+      totalItems: filtered.length,
+      currentPage,
+      pageSize: 10,
+      onPageChange: (next) => {
+        state.page = next;
+        renderTable();
+      },
+    });
+    tableMount.replaceChildren(wrapper, pager);
   };
 
   searchInput.addEventListener("input", () => {
     state.search = searchInput.value;
+    state.page = 1;
     renderTable();
   });
   statusSelect.addEventListener("change", () => {
     state.status = statusSelect.value;
+    state.page = 1;
     renderTable();
   });
   paymentSelect.addEventListener("change", () => {
     state.paymentStatus = paymentSelect.value;
+    state.page = 1;
     renderTable();
   });
   dateInput.addEventListener("change", () => {
     state.date = dateInput.value;
+    state.page = 1;
     renderTable();
   });
   sortSelect.addEventListener("change", () => {
     state.sort = sortSelect.value;
+    state.page = 1;
     renderTable();
   });
 

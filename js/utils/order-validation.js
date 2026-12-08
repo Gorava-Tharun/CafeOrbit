@@ -29,7 +29,7 @@ export const ALLOWED_ORDER_TRANSITIONS = Object.freeze({
 
 export const ROLE_PERMITTED_ORDER_TARGETS = Object.freeze({
   [USER_ROLES.SUPER_MASTER]: ["accepted", "preparing", "ready", "completed", "cancelled"],
-  [USER_ROLES.CHEF]: ["preparing", "ready"],
+  [USER_ROLES.CHEF]: ["accepted", "preparing", "ready"],
   [USER_ROLES.CASHIER]: ["accepted", "completed", "cancelled"],
   [USER_ROLES.USER]: [],
 });
@@ -133,6 +133,7 @@ export function normalizeOrderRecord(docData, { includeCustomerPhone = false } =
     orderStatusMeta:
       ORDER_STATUS_BUCKETS.find((b) => b.key === orderStatus) || ORDER_STATUS_BUCKETS[0],
     orderType: String(docData?.orderType || docData?.tableNumber || "Counter Pickup"),
+    tableNumber: String(docData?.tableNumber || ""),
     notes: String(docData?.notes || ""),
     timeline,
     createdAt: docData?.createdAt || docData?.orderedAt || null,

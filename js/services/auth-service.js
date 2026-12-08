@@ -182,6 +182,13 @@ export async function loginWithEmail({ email, password, remember = false }) {
     profileError = err;
   }
 
+  if (profile?.isActive === false) {
+    await sdk.auth.signOut(auth);
+    const disabledErr = new Error("This account has been disabled. Contact the cafe administrator.");
+    disabledErr.code = "auth/user-disabled";
+    throw disabledErr;
+  }
+
   return {
     user,
     profile,

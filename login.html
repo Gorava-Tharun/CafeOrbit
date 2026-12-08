@@ -14,6 +14,12 @@
   </script>
   <title>Login | CafeOrbit – Smart Cafe Management System</title>
   <meta name="description" content="Sign in to CafeOrbit to access your verified Owner, Chef, Cashier, or Customer portal.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#3B2418">
+  <link rel="canonical" href="login.html">
+  <meta property="og:title" content="Login | CafeOrbit – Smart Cafe Management System">
+  <meta property="og:description" content="Sign in to CafeOrbit to access your verified Owner, Chef, Cashier, or Customer portal.">
+  <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -137,9 +143,14 @@
       </aside>
 
       <section class="auth-panel" aria-labelledby="login-heading">
+        <div class="auth-portal-tabs" role="group" aria-label="Portal Guidance Selector">
+          <button type="button" class="auth-portal-tab" data-portal-hint="customer" aria-pressed="true">Customer Portal</button>
+          <button type="button" class="auth-portal-tab" data-portal-hint="team" aria-pressed="false">Staff &amp; Admin Portal</button>
+        </div>
+
         <div class="auth-heading-group">
           <h1 id="login-heading" tabindex="-1">Sign in to CafeOrbit</h1>
-          <p>Enter your registered email address and password.</p>
+          <p id="login-portal-subtitle">Enter your registered email address and password.</p>
         </div>
 
         <div id="login-banner" class="form-banner" role="status" aria-live="polite"></div>
@@ -218,7 +229,7 @@
 
   <dialog id="reset-dialog" class="orbit-dialog" aria-labelledby="reset-dialog-title" closedby="any">
     <div class="dialog-header">
-      <h1 id="reset-dialog-title" class="food-detail-heading">Reset your password</h1>
+      <h2 id="reset-dialog-title" class="food-detail-heading">Reset your password</h2>
       <button type="button" class="dialog-close" data-close-dialog aria-label="Close dialog">
         <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
       </button>

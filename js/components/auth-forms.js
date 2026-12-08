@@ -146,6 +146,22 @@ export function initAuthForms() {
     attachFieldValidators(loginForm);
     initResetDialog(loginBanner);
     showLoginReasonBanner(loginBanner);
+
+    const portalTabs = document.querySelectorAll("[data-portal-hint]");
+    const portalSubtitle = document.getElementById("login-portal-subtitle");
+    portalTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.portalHint;
+        portalTabs.forEach((t) => t.setAttribute("aria-pressed", String(t === tab)));
+        if (portalSubtitle) {
+          portalSubtitle.textContent =
+            mode === "team"
+              ? "Authorized Chef, Cashier, and Super Master accounts are routed automatically via verified Firebase claims."
+              : "Enter your registered email address and password.";
+        }
+      });
+    });
+
     const submitBtn = document.getElementById("login-submit");
 
     loginForm.addEventListener("submit", async (event) => {

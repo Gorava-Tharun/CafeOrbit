@@ -7,44 +7,19 @@ import {
 } from "../utils/payment-validation.js";
 import { normalizeBillRecord } from "../utils/billing-validation.js";
 import { USER_ROLES } from "../utils/constants.js";
-import { formatINR, toDateSafe } from "../utils/super-master-analytics.js";
+import { formatINR } from "../utils/super-master-analytics.js";
+import {
+  createEl,
+  createPaginationBar,
+  formatDateTime,
+  paginateList,
+  showBanner,
+} from "../utils/dom-helpers.js";
 import {
   recordAuthorizedPayment,
   recordCashRefund,
 } from "../services/payment-service.js";
 import { showToast } from "./toast.js";
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "—";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function showBanner(el, state, message) {
-  if (!el) return;
-  if (!message) {
-    el.hidden = true;
-    delete el.dataset.state;
-    el.textContent = "";
-    return;
-  }
-  el.hidden = false;
-  el.dataset.state = state;
-  el.textContent = message;
-}
 
 function ensurePaymentDetailsDialog() {
   let dialog = document.getElementById("orbit-payment-details-dialog");
@@ -254,6 +229,7 @@ export function renderPaymentManagementModule(
     method: "all",
     status: "all",
     date: "",
+    page: 1,
     payments: [],
     bills: [],
     onRefresh,
@@ -498,8 +474,11 @@ export function renderPaymentManagementModule(
     });
     thead.append(hr);
 
+    const { pageItems, currentPage } = paginateList(filtered, state.page || 1, 8);
+    state.page = currentPage;
+
     const tbody = createEl("tbody");
-    filtered.forEach((pay) => {
+    pageItems.forEach((pay) => {
       const tr = createEl("tr");
       const idTh = createEl("th", "", pay.paymentId);
       idTh.scope = "row";
@@ -542,23 +521,36 @@ export function renderPaymentManagementModule(
 
     table.append(thead, tbody);
     wrapper.append(table);
-    tableMount.replaceChildren(wrapper);
+    const pager = createPaginationBar({
+      totalItems: filtered.length,
+      currentPage,
+      pageSize: 8,
+      onPageChange: (next) => {
+        state.page = next;
+        renderPayTable();
+      },
+    });
+    tableMount.replaceChildren(wrapper, pager);
   };
 
   searchInput.addEventListener("input", () => {
     state.search = searchInput.value;
+    state.page = 1;
     renderPayTable();
   });
   methodFilter.addEventListener("change", () => {
     state.method = methodFilter.value;
+    state.page = 1;
     renderPayTable();
   });
   statusFilter.addEventListener("change", () => {
     state.status = statusFilter.value;
+    state.page = 1;
     renderPayTable();
   });
   dateFilter.addEventListener("change", () => {
     state.date = dateFilter.value;
+    state.page = 1;
     renderPayTable();
   });
 

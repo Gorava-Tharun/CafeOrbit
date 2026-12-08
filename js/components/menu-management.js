@@ -8,6 +8,7 @@ import {
   normalizeCatalogItem,
 } from "../utils/menu-validation.js";
 import { formatINR } from "../utils/super-master-analytics.js";
+import { createPaginationBar, paginateList } from "../utils/dom-helpers.js";
 import { attachFieldValidators, validateFormAndFocus } from "../utils/validation.js";
 import {
   archiveMenuItemRecord,
@@ -96,6 +97,7 @@ function getSharedMenuState(container, { snapshot, onRefresh, onOpenCategories }
     categoryId: "all",
     availability: "all",
     sort: "name-asc",
+    page: 1,
     catSearch: "",
     catSort: "order-asc",
     categories: [],
@@ -274,8 +276,11 @@ export function renderMenuManagementModule(
       return;
     }
 
+    const { pageItems, currentPage } = paginateList(filtered, state.page || 1, 12);
+    state.page = currentPage;
+
     const grid = createEl("div", "sm-menu-cards-grid");
-    filtered.forEach((raw) => {
+    pageItems.forEach((raw) => {
       const item = normalizeCatalogItem(raw);
       const itemCard = createEl("article", `food-card${item.isAvailable ? "" : " is-unavailable"}`);
 
@@ -421,23 +426,36 @@ export function renderMenuManagementModule(
       grid.append(itemCard);
     });
 
-    gridMount.replaceChildren(grid);
+    const pager = createPaginationBar({
+      totalItems: filtered.length,
+      currentPage,
+      pageSize: 12,
+      onPageChange: (next) => {
+        state.page = next;
+        renderCards();
+      },
+    });
+    gridMount.replaceChildren(grid, pager);
   };
 
   searchInput.addEventListener("input", () => {
     state.search = searchInput.value;
+    state.page = 1;
     renderCards();
   });
   catSelect.addEventListener("change", () => {
     state.categoryId = catSelect.value;
+    state.page = 1;
     renderCards();
   });
   availSelect.addEventListener("change", () => {
     state.availability = availSelect.value;
+    state.page = 1;
     renderCards();
   });
   sortSelect.addEventListener("change", () => {
     state.sort = sortSelect.value;
+    state.page = 1;
     renderCards();
   });
 

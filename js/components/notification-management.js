@@ -11,27 +11,13 @@ import {
   filterNotifications,
   validateNotificationDraft,
 } from "../utils/notification-validation.js";
-import { toDateSafe } from "../utils/super-master-analytics.js";
+import {
+  createEl,
+  createPaginationBar,
+  formatDateTime,
+  paginateList,
+} from "../utils/dom-helpers.js";
 import { showToast } from "./toast.js";
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined && text !== null) el.textContent = String(text);
-  return el;
-}
-
-function formatDateTime(value) {
-  const d = toDateSafe(value);
-  if (!d) return "Just now";
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function collectKnownRecipients(snapshot) {
   const map = new Map();
@@ -359,6 +345,7 @@ const smModuleState = {
   search: "",
   category: "all",
   unreadOnly: false,
+  page: 1,
   dialogWired: false,
   knownRecipients: [],
   onRefresh: null,
@@ -690,8 +677,11 @@ export function renderNotificationManagementModule(
     });
     thead.append(hr);
 
+    const { pageItems, currentPage } = paginateList(filtered, smModuleState.page || 1, 10);
+    smModuleState.page = currentPage;
+
     const tbody = createEl("tbody");
-    filtered.forEach((n) => {
+    pageItems.forEach((n) => {
       const tr = createEl("tr");
 
       const titleCell = createEl("th");
@@ -757,19 +747,31 @@ export function renderNotificationManagementModule(
 
     table.append(thead, tbody);
     wrap.append(table);
-    tableMount.replaceChildren(wrap);
+    const pager = createPaginationBar({
+      totalItems: filtered.length,
+      currentPage,
+      pageSize: 10,
+      onPageChange: (next) => {
+        smModuleState.page = next;
+        renderList();
+      },
+    });
+    tableMount.replaceChildren(wrap, pager);
   };
 
   searchInput.addEventListener("input", () => {
     smModuleState.search = searchInput.value;
+    smModuleState.page = 1;
     renderList();
   });
   categorySelect.addEventListener("change", () => {
     smModuleState.category = categorySelect.value;
+    smModuleState.page = 1;
     renderList();
   });
   unreadCheck.addEventListener("change", () => {
     smModuleState.unreadOnly = unreadCheck.checked;
+    smModuleState.page = 1;
     renderList();
   });
 

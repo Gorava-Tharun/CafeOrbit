@@ -14,7 +14,14 @@
   </script>
   <title>CafeOrbit – Smart Cafe Management System</title>
   <meta name="description" content="Explore CafeOrbit's handcrafted coffee, cold brews, teas, snacks, burgers, pizzas, and desserts.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#3B2418">
+  <link rel="canonical" href="index.html">
+  <meta property="og:title" content="CafeOrbit – Smart Cafe Management System">
+  <meta property="og:description" content="Explore CafeOrbit's handcrafted coffee, cold brews, teas, snacks, burgers, pizzas, and desserts.">
+  <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+  <link rel="preload" as="image" href="assets/images/hero-cafe.jpg" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
@@ -123,7 +130,7 @@
           <li data-auth-guest><a href="login.html">Login</a></li>
           <li class="nav-cta-item" data-auth-guest><a class="nav-cta-link" href="register.html">Register</a></li>
           <li class="nav-auth-user" data-auth-user hidden>
-            <span class="badge badge-neutral" data-auth-name></span>
+            <a class="badge badge-gold" data-auth-portal-link data-auth-name href="user.html"></a>
           </li>
           <li class="nav-auth-user" data-auth-user hidden>
             <button type="button" class="btn btn-secondary btn-sm" data-logout-btn>Logout</button>
@@ -174,7 +181,8 @@
               src="assets/images/hero-cafe.jpg"
               alt="Ceramic cappuccino with rosetta latte art on an oak cafe counter beside a brass espresso bar"
               width="1200"
-              height="900"
+              height="896"
+              decoding="async"
               fetchpriority="high"
             >
             <div class="hero-floating-card">
@@ -188,6 +196,55 @@
               <span class="badge badge-gold" id="storefront-open-badge">Checking Hours</span>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How CafeOrbit Works (4-step customer journey) -->
+    <section id="how-it-works" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">How It Works</span>
+          <h2>From table scan to fresh brew in four simple steps.</h2>
+          <p>Customers browse live menu items, select dine-in table or counter pickup, and track preparation directly to handover.</p>
+        </div>
+
+        <div class="how-steps-grid">
+          <article class="how-step-card">
+            <div class="how-step-badge-wrap">
+              <span class="how-step-num" aria-hidden="true">1</span>
+              <span class="badge badge-neutral">Sign In</span>
+            </div>
+            <h3>Open Your Portal</h3>
+            <p>Register or log in cleanly from phone, tablet, or desktop to unlock live order placement.</p>
+          </article>
+
+          <article class="how-step-card">
+            <div class="how-step-badge-wrap">
+              <span class="how-step-num" aria-hidden="true">2</span>
+              <span class="badge badge-neutral">Browse Menu</span>
+            </div>
+            <h3>Choose &amp; Customize</h3>
+            <p>Filter handcrafted coffees, teas, and plates by dietary tags and add variants or items to your cart.</p>
+          </article>
+
+          <article class="how-step-card">
+            <div class="how-step-badge-wrap">
+              <span class="how-step-num" aria-hidden="true">3</span>
+              <span class="badge badge-neutral">Checkout</span>
+            </div>
+            <h3>Dine-In Table or Pickup</h3>
+            <p>Select Counter Pickup or Table Dine-In with your table number and place your verified order.</p>
+          </article>
+
+          <article class="how-step-card">
+            <div class="how-step-badge-wrap">
+              <span class="how-step-num" aria-hidden="true">4</span>
+              <span class="badge badge-neutral">Live Sync</span>
+            </div>
+            <h3>Kitchen to Counter</h3>
+            <p>Watch your live order status move through Kitchen preparation, Ready, Billing, and Settlement.</p>
+          </article>
         </div>
       </div>
     </section>
@@ -373,8 +430,9 @@
           <img
             src="assets/images/menu-showcase.jpg"
             alt="Overhead spread of pour-over coffee carafe, iced matcha latte, and almond croissant on travertine"
-            width="1200"
-            height="800"
+            width="1264"
+            height="848"
+            decoding="async"
             loading="lazy"
           >
         </div>
@@ -561,14 +619,14 @@
   <!-- Food Details Modal (<dialog>) -->
   <dialog id="food-details-dialog" class="orbit-dialog food-detail-dialog" aria-labelledby="detail-food-title" closedby="any">
     <div class="dialog-header">
-      <h1 id="detail-food-title" class="food-detail-heading">Food Details</h1>
+      <h2 id="detail-food-title" class="food-detail-heading">Food Details</h2>
       <button type="button" class="dialog-close" data-close-details aria-label="Close food details">
         <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
       </button>
     </div>
 
     <div class="food-detail-media">
-      <img id="detail-food-image" src="assets/images/food-cortado.jpg" alt="" width="1200" height="900">
+      <img id="detail-food-image" src="assets/images/food-cortado.jpg" alt="" width="1200" height="896" decoding="async" loading="lazy">
     </div>
 
     <div class="food-detail-badges">
@@ -577,8 +635,13 @@
       <span id="detail-food-availability"></span>
     </div>
 
+    <div id="detail-variants-wrap" class="field-group" hidden>
+      <label class="field-label" for="detail-variant-select">Size / Variant</label>
+      <select id="detail-variant-select" class="select-control"></select>
+    </div>
+
     <div class="food-detail-price-row">
-      <span class="hint">Sample Menu Price</span>
+      <span class="hint">Menu Price</span>
       <strong id="detail-food-price" class="food-detail-price">₹0</strong>
     </div>
 
@@ -595,7 +658,7 @@
     <div class="cart-drawer-header">
       <div>
         <span class="badge badge-gold">Temporary Frontend Cart</span>
-        <h1 id="cart-dialog-title" class="cart-drawer-title">Your Order Preview</h1>
+        <h2 id="cart-dialog-title" class="cart-drawer-title">Your Order Preview</h2>
       </div>
       <button type="button" class="dialog-close" data-close-cart aria-label="Close cart drawer">
         <svg class="icon-svg" aria-hidden="true"><use href="#icon-close"/></svg>
@@ -621,7 +684,29 @@
         <select id="cart-order-type" class="select-control">
           <option value="Counter Pickup">Counter Pickup</option>
           <option value="Table Dine-In">Table Dine-In</option>
+          <option value="Takeaway">Takeaway</option>
         </select>
+      </div>
+      <div id="cart-table-wrap" class="field-group" hidden style="margin-block-end:var(--space-2);">
+        <label class="field-label" for="cart-table-number">Select Table</label>
+        <select id="cart-table-number" class="select-control">
+          <option value="Table 01">Table 01</option>
+          <option value="Table 02">Table 02</option>
+          <option value="Table 03">Table 03</option>
+          <option value="Table 04">Table 04</option>
+          <option value="Table 05">Table 05</option>
+          <option value="Table 06">Table 06</option>
+          <option value="Table 07">Table 07</option>
+          <option value="Table 08">Table 08</option>
+          <option value="Table 09">Table 09</option>
+          <option value="Table 10">Table 10</option>
+          <option value="Table 11">Table 11</option>
+          <option value="Table 12">Table 12</option>
+        </select>
+      </div>
+      <div class="field-group" style="margin-block-end:var(--space-2);">
+        <label class="field-label" for="cart-order-notes">Kitchen Notes (Optional)</label>
+        <input id="cart-order-notes" class="input-control" type="text" maxlength="250" placeholder="e.g., Less sugar, extra hot">
       </div>
       <div class="cart-summary-row">
         <span>Total Items</span>

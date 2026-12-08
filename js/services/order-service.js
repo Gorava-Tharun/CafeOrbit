@@ -38,37 +38,8 @@ async function assertStaffRole(allowedRoles) {
   return session;
 }
 
-/**
- * Places a new customer order from verified live Firestore menu items.
- * Never trusts browser-submitted prices or totals; recalculates directly
- * from Cloud Firestore `menu` records and enforces initial `status: "pending"`.
- */
-export async function placeCustomerOrderFromCart(
-  cartEntries = [],
-  { orderType = "Counter Pickup", notes = "", submissionToken = "" } = {}
-) {
-  if (!Array.isArray(cartEntries) || cartEntries.length === 0) {
-    const err = new Error("Your cart is empty.");
-    err.code = "cafeorbit/empty-cart";
-    throw err;
-  }
-
-  const session = await getVerifiedSession(true);
-  if (!session?.isVerified || !session.user) {
-    const err = new Error("Please sign in with your CafeOrbit account before placing an order.");
-    err.code = "cafeorbit/auth-required";
-    throw err;
-  }
-
-  const { db, sdk } = await getFirebaseServices();
-  const {
-    collection,
-    doc,
-    getDocs,
-    runTransaction,
-    serverTimestamp,
-  } = sdk.firestore;
-
+async function resolveAuthoritativeCartItems(db, sdk, cartEntries = []) {
+  const { collection, getDocs } = sdk.firestore;
   // Read live authoritative catalog prices directly from Cloud Firestore `menu`
   const menuSnap = await getDocs(collection(db, COLLECTIONS.MENU));
   const liveMenuMap = new Map();
@@ -90,10 +61,16 @@ export async function placeCustomerOrderFromCart(
       err.code = "cafeorbit/unavailable-cart-item";
       throw err;
     }
-    const unitPrice = effectiveItemPrice(product);
+    const variantLabel = String(entry?.variantLabel || "").trim();
+    const matchedVariant = variantLabel && Array.isArray(product.variants)
+      ? product.variants.find((v) => v.label === variantLabel)
+      : null;
+    const unitPrice = effectiveItemPrice(product, matchedVariant?.label || "");
+    const displayName = matchedVariant ? `${product.name} (${matchedVariant.label})` : product.name;
     authoritativeItems.push({
       itemId: product.itemId,
-      name: product.name,
+      name: displayName,
+      variantLabel: matchedVariant?.label || "",
       quantity: qty,
       unitPrice,
       lineTotal: Number((unitPrice * qty).toFixed(2)),
@@ -103,6 +80,44 @@ export async function placeCustomerOrderFromCart(
   const subtotal = Number(
     authoritativeItems.reduce((sum, i) => sum + i.lineTotal, 0).toFixed(2)
   );
+  return { authoritativeItems, subtotal };
+}
+
+/**
+ * Places a new customer order from verified live Firestore menu items.
+ * Never trusts browser-submitted prices or totals; recalculates directly
+ * from Cloud Firestore `menu` records and enforces initial `status: "pending"`.
+ */
+export async function placeCustomerOrderFromCart(
+  cartEntries = [],
+  { orderType = "Counter Pickup", tableNumber = "", notes = "", submissionToken = "" } = {}
+) {
+  if (!Array.isArray(cartEntries) || cartEntries.length === 0) {
+    const err = new Error("Your cart is empty.");
+    err.code = "cafeorbit/empty-cart";
+    throw err;
+  }
+
+  const session = await getVerifiedSession(true);
+  if (!session?.isVerified || !session.user) {
+    const err = new Error("Please sign in with your CafeOrbit account before placing an order.");
+    err.code = "cafeorbit/auth-required";
+    throw err;
+  }
+  if (session.profile?.isActive === false) {
+    const err = new Error("Your customer account is deactivated and cannot place new orders.");
+    err.code = "cafeorbit/account-disabled";
+    throw err;
+  }
+
+  const { db, sdk } = await getFirebaseServices();
+  const {
+    doc,
+    runTransaction,
+    serverTimestamp,
+  } = sdk.firestore;
+
+  const { authoritativeItems, subtotal } = await resolveAuthoritativeCartItems(db, sdk, cartEntries);
 
   // Enforce saved Cafe Order Settings (`orderingEnabled`, `acceptingOrders`, open hours, `minOrderAmount`)
   const publicSettings = await loadPublicDisplaySettings();
@@ -128,6 +143,10 @@ export async function placeCustomerOrderFromCart(
   const customerPhone = session.profile?.phone || "";
   const nowIso = new Date().toISOString();
 
+  const resolvedOrderType = String(orderType || "Counter Pickup").trim();
+  const resolvedTableNumber =
+    resolvedOrderType === "Table Dine-In" ? String(tableNumber || "Table 01").trim().slice(0, 24) : "";
+
   await runTransaction(db, async (tx) => {
     const existing = await tx.get(orderRef);
     if (existing.exists()) {
@@ -150,8 +169,9 @@ export async function placeCustomerOrderFromCart(
       totalAmount,
       status: "pending",
       paymentStatus: "pending",
-      orderType: String(orderType || "Counter Pickup").trim(),
-      notes: String(notes || "").trim(),
+      orderType: resolvedOrderType,
+      tableNumber: resolvedTableNumber,
+      notes: String(notes || "").trim().slice(0, 300),
       timeline: [
         {
           status: "pending",
@@ -172,6 +192,114 @@ export async function placeCustomerOrderFromCart(
     totalAmount,
     items: authoritativeItems,
     serverValidated: Boolean(ORDER_CHECKOUT_BACKEND_URL),
+  };
+}
+
+/**
+ * Creates a counter POS ticket directly from verified Cashier or Super Master
+ * sessions using authoritative Firestore `menu` prices and saved `cafeSettings`.
+ */
+export async function createCashierPosOrder(
+  cartEntries = [],
+  {
+    orderType = "Counter Pickup",
+    tableNumber = "",
+    customerName = "Walk-in Guest",
+    notes = "",
+    discountPercent = 0,
+    submissionToken = "",
+  } = {}
+) {
+  const session = await assertStaffRole([USER_ROLES.CASHIER, USER_ROLES.SUPER_MASTER]);
+  if (!Array.isArray(cartEntries) || cartEntries.length === 0 || cartEntries.length > 50) {
+    const err = new Error("POS cart must include between 1 and 50 menu items.");
+    err.code = "cafeorbit/validation-error";
+    throw err;
+  }
+
+  const { db, sdk } = await getFirebaseServices();
+  const { doc, getDoc, runTransaction, serverTimestamp } = sdk.firestore;
+  const { authoritativeItems, subtotal } = await resolveAuthoritativeCartItems(db, sdk, cartEntries);
+
+  let cafeSettings = {};
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.CAFE_SETTINGS, "default"));
+    if (snap.exists()) cafeSettings = snap.data() || {};
+  } catch {
+    cafeSettings = {};
+  }
+
+  const cleanDiscPct = Math.min(50, Math.max(0, Number(discountPercent) || 0));
+  const discountAmount = Number(((subtotal * cleanDiscPct) / 100).toFixed(2));
+  const taxableBase = Math.max(0, subtotal - discountAmount);
+  const rawTaxRate = Math.max(0, Number(cafeSettings?.taxRate ?? cafeSettings?.gstRate ?? 0) || 0);
+  const isTaxEnabled =
+    typeof cafeSettings?.taxEnabled === "boolean" ? cafeSettings.taxEnabled : rawTaxRate > 0;
+  const taxRate = isTaxEnabled ? rawTaxRate : 0;
+  const taxAmount = Number(((taxableBase * taxRate) / 100).toFixed(2));
+  const totalAmount = Number((taxableBase + taxAmount).toFixed(2));
+
+  const cleanToken = String(submissionToken || `${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, "");
+  const orderId = `pos-${session.user.uid.slice(0, 6)}-${cleanToken}`.slice(0, 48);
+  const orderNumber = `POS-${cleanToken.slice(-6).toUpperCase()}`;
+  const orderRef = doc(db, COLLECTIONS.ORDERS, orderId);
+
+  const resolvedOrderType = String(orderType || "Counter Pickup").trim();
+  const resolvedTableNumber =
+    resolvedOrderType === "Table Dine-In" ? String(tableNumber || "Table 01").trim().slice(0, 24) : "";
+  const safeGuestName = String(customerName || "").trim().slice(0, 80) || "Walk-in Guest";
+  const staffActor = session.profile?.fullName || session.user.email || session.role;
+  const nowIso = new Date().toISOString();
+
+  await runTransaction(db, async (tx) => {
+    const existing = await tx.get(orderRef);
+    if (existing.exists()) {
+      const err = new Error("This POS order submission was already recorded.");
+      err.code = "cafeorbit/duplicate-order";
+      throw err;
+    }
+
+    tx.set(orderRef, {
+      orderId,
+      orderNumber,
+      customerId: `walkin-pos-${session.user.uid.slice(0, 6)}`,
+      customerName: safeGuestName,
+      customerEmail: "",
+      customerPhone: "",
+      items: authoritativeItems,
+      subtotal,
+      taxAmount,
+      discountAmount,
+      totalAmount,
+      status: "accepted",
+      paymentStatus: "pending",
+      orderType: resolvedOrderType,
+      tableNumber: resolvedTableNumber,
+      notes: String(notes || "").trim().slice(0, 300),
+      createdByUid: session.user.uid,
+      createdByRole: session.role,
+      timeline: [
+        {
+          status: "accepted",
+          actor: staffActor,
+          actorRole: session.role,
+          timestamp: nowIso,
+          note: "Counter POS ticket created",
+        },
+      ],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  return {
+    orderId,
+    orderNumber,
+    subtotal,
+    discountAmount,
+    taxAmount,
+    totalAmount,
+    items: authoritativeItems,
   };
 }
 

@@ -45,8 +45,9 @@ function buildFoodCard(item, { onViewDetails, onAddToCart }) {
   img.src = item.image;
   img.alt = item.alt;
   img.width = 1200;
-  img.height = 900;
+  img.height = 896;
   img.loading = "lazy";
+  img.decoding = "async";
 
   const topBadge = createElement(
     "span",
@@ -136,6 +137,8 @@ export function initMenuCatalog(cart) {
   const detailCategory = document.getElementById("detail-food-category");
   const detailType = document.getElementById("detail-food-type");
   const detailAvail = document.getElementById("detail-food-availability");
+  const detailVariantsWrap = document.getElementById("detail-variants-wrap");
+  const detailVariantSelect = document.getElementById("detail-variant-select");
   const detailPrice = document.getElementById("detail-food-price");
   const detailDesc = document.getElementById("detail-food-description");
   const detailAddBtn = document.getElementById("detail-add-cart-btn");
@@ -169,7 +172,18 @@ export function initMenuCatalog(cart) {
   const openDetailsModal = (item) => {
     if (!detailsDialog) return;
     activeDetailItem = item;
-    const priceVal = effectiveItemPrice(item);
+    const variants = Array.isArray(item.variants) ? item.variants : [];
+    const syncVariantPrice = () => {
+      const selectedVar = variants.length > 0 ? detailVariantSelect?.value || "" : "";
+      const priceVal = effectiveItemPrice(item, selectedVar);
+      if (detailPrice) detailPrice.textContent = formatINR(priceVal);
+      if (detailAddBtn) {
+        detailAddBtn.disabled = !item.available;
+        detailAddBtn.textContent = item.available
+          ? `Add to Cart • ${formatINR(priceVal)}`
+          : "Currently Unavailable";
+      }
+    };
 
     if (detailImg) {
       detailImg.src = item.image;
@@ -179,22 +193,48 @@ export function initMenuCatalog(cart) {
     if (detailCategory) detailCategory.textContent = item.category;
     if (detailType) detailType.replaceChildren(buildDietBadge(item.type));
     if (detailAvail) detailAvail.replaceChildren(buildAvailabilityBadge(item.available));
-    if (detailPrice) detailPrice.textContent = formatINR(priceVal);
     if (detailDesc) detailDesc.textContent = item.fullDesc;
 
-    if (detailAddBtn) {
-      detailAddBtn.disabled = !item.available;
-      detailAddBtn.textContent = item.available
-        ? `Add to Cart • ${formatINR(priceVal)}`
-        : "Currently Unavailable";
+    if (detailVariantsWrap && detailVariantSelect) {
+      if (variants.length > 0) {
+        detailVariantsWrap.hidden = false;
+        detailVariantSelect.replaceChildren(
+          ...variants.map((v) => {
+            const opt = createElement(
+              "option",
+              "",
+              v.priceDelta > 0 ? `${v.label} (+${formatINR(v.priceDelta)})` : v.label
+            );
+            opt.value = v.label;
+            return opt;
+          })
+        );
+      } else {
+        detailVariantsWrap.hidden = true;
+        detailVariantSelect.replaceChildren();
+      }
     }
 
+    syncVariantPrice();
     detailsDialog.showModal();
   };
 
+  detailVariantSelect?.addEventListener("change", () => {
+    if (!activeDetailItem) return;
+    const variants = Array.isArray(activeDetailItem.variants) ? activeDetailItem.variants : [];
+    const selectedVar = variants.length > 0 ? detailVariantSelect.value || "" : "";
+    const priceVal = effectiveItemPrice(activeDetailItem, selectedVar);
+    if (detailPrice) detailPrice.textContent = formatINR(priceVal);
+    if (detailAddBtn && activeDetailItem.available) {
+      detailAddBtn.textContent = `Add to Cart • ${formatINR(priceVal)}`;
+    }
+  });
+
   detailAddBtn?.addEventListener("click", () => {
     if (activeDetailItem?.available) {
-      cart?.addItem(activeDetailItem.id);
+      const variants = Array.isArray(activeDetailItem.variants) ? activeDetailItem.variants : [];
+      const selectedVar = variants.length > 0 ? detailVariantSelect?.value || "" : "";
+      cart?.addItem(activeDetailItem.id, selectedVar);
       detailsDialog?.close();
     }
   });
@@ -255,9 +295,10 @@ export function initMenuCatalog(cart) {
           const img = document.createElement("img");
           img.src = isSafeImageUrl(cat.imageURL) ? cat.imageURL : "assets/images/food-cortado.jpg";
           img.alt = cat.name || "Category";
-          img.width = 800;
-          img.height = 600;
+          img.width = 1200;
+          img.height = 896;
           img.loading = "lazy";
+          img.decoding = "async";
           media.append(img);
 
           const body = createElement("div", "category-photo-body");
