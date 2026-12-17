@@ -1,6 +1,7 @@
 import { getFirebaseServices, isFirebaseConfigured } from "./firebase.js";
 import {
   createCustomerProfile,
+  getEmployeeProfile,
   getUserProfile,
   recoverMissingCustomerProfile,
 } from "./firestore-service.js";
@@ -9,6 +10,7 @@ import {
   PRIVILEGED_ROLES,
   resolveRolePage,
   resolveRoleRoute,
+  verifyEmployeeAccountAccess,
 } from "../utils/role-routing.js";
 
 const PENDING_PROFILE_KEY = "cafeorbit-pending-profile";
@@ -44,14 +46,14 @@ function clearPendingProfileNotice() {
   }
 }
 
-async function getUserProfileSafe(uid, timeoutMs = 2000) {
+async function runWithTimeout(promise, timeoutMs = 2000, label = "Firestore lookup") {
   let timerId = null;
   try {
     return await Promise.race([
-      getUserProfile(uid),
+      promise,
       new Promise((_, reject) => {
         timerId = setTimeout(() => {
-          const err = new Error("Firestore profile lookup timed out.");
+          const err = new Error(`${label} timed out.`);
           err.code = "cafeorbit/profile-timeout";
           reject(err);
         }, timeoutMs);
@@ -60,6 +62,38 @@ async function getUserProfileSafe(uid, timeoutMs = 2000) {
   } finally {
     if (timerId !== null) clearTimeout(timerId);
   }
+}
+
+async function getUserProfileSafe(uid, timeoutMs = 2000) {
+  return runWithTimeout(getUserProfile(uid), timeoutMs, "Firestore profile lookup");
+}
+
+async function getEmployeeProfileSafe(uid, timeoutMs = 2000) {
+  return runWithTimeout(getEmployeeProfile(uid), timeoutMs, "Firestore employee lookup");
+}
+
+async function resolveEmployeeContext(uid, verifiedRole, hasVerifiedClaim, timeoutMs = 2000) {
+  if (!hasVerifiedClaim) {
+    return {
+      employeeProfile: null,
+      employeeAccess: verifyEmployeeAccountAccess(verifiedRole, false, null),
+    };
+  }
+
+  let employeeProfile = null;
+  let lookupError = null;
+  try {
+    employeeProfile = await getEmployeeProfileSafe(uid, timeoutMs);
+  } catch (err) {
+    lookupError = err;
+  }
+
+  return {
+    employeeProfile,
+    employeeAccess: verifyEmployeeAccountAccess(verifiedRole, hasVerifiedClaim, employeeProfile, {
+      lookupError,
+    }),
+  };
 }
 
 /**
@@ -110,6 +144,11 @@ export function mapAuthError(error) {
       return "Network error while contacting Firebase. Check your connection and try again.";
     case "permission-denied":
       return "Firestore permission denied. Please publish CafeOrbit's firestore.rules in Firebase Console.";
+    case "cafeorbit/employee-missing":
+    case "cafeorbit/employee-role-mismatch":
+    case "cafeorbit/employee-verification-failed":
+    case "cafeorbit/employee-access-denied":
+      return error?.message || "Employee account verification failed. Contact the cafe administrator.";
     default:
       return error?.message || "Authentication request failed. Please try again.";
   }
@@ -189,28 +228,28 @@ export async function loginWithEmail({ email, password, remember = false }) {
     throw disabledErr;
   }
 
-  if (hasVerifiedClaim) {
-    try {
-      const { db, sdk: fsSdk } = await getFirebaseServices();
-      const empSnap = await fsSdk.firestore.getDoc(
-        fsSdk.firestore.doc(db, "employees", user.uid)
-      );
-      const empData = empSnap.exists() ? empSnap.data() : null;
-      const isOperationalStaff = verifiedRole !== USER_ROLES.USER && verifiedRole !== USER_ROLES.SUPER_MASTER;
-      if ((isOperationalStaff && !empData) || empData?.isActive === false) {
-        await sdk.auth.signOut(auth);
-        const empErr = new Error("This employee account is missing or deactivated. Contact the cafe administrator.");
-        empErr.code = "auth/user-disabled";
-        throw empErr;
-      }
-    } catch (empCheckErr) {
-      if (empCheckErr?.code === "auth/user-disabled") throw empCheckErr;
-    }
+  const { employeeProfile, employeeAccess } = await resolveEmployeeContext(
+    user.uid,
+    verifiedRole,
+    hasVerifiedClaim,
+    3000
+  );
+
+  if (hasVerifiedClaim && !employeeAccess.allowed) {
+    await sdk.auth.signOut(auth);
+    const empErr = new Error(
+      employeeAccess.message || "This employee account is missing or deactivated. Contact the cafe administrator."
+    );
+    empErr.code = employeeAccess.errorCode || "auth/user-disabled";
+    throw empErr;
   }
 
   return {
     user,
     profile,
+    employeeProfile,
+    employeeAuthorized: employeeAccess.allowed,
+    accessStatus: employeeAccess.status,
     profileError,
     verifiedRole,
     hasVerifiedClaim,
@@ -263,18 +302,27 @@ export async function getVerifiedSession(forceRefresh = false) {
     } catch {
       profile = null;
     }
+    const { employeeProfile, employeeAccess } = await resolveEmployeeContext(
+      user.uid,
+      verifiedRole,
+      hasVerifiedClaim
+    );
     return {
       configured: true,
       isVerified: true,
       user,
       profile,
+      employeeProfile,
+      employeeAuthorized: employeeAccess.allowed,
+      accessStatus: employeeAccess.status,
+      accessDeniedMessage: employeeAccess.message,
       role: verifiedRole,
       hasVerifiedClaim,
     };
   } catch (err) {
     if (err?.code === "auth/user-token-expired" || err?.code === "auth/user-disabled") {
       await sdk.auth.signOut(auth);
-      return { configured: true, isVerified: false, user: null, profile: null, role: null, hasVerifiedClaim: false, expired: true };
+      return { configured: true, isVerified: false, user: null, profile: null, employeeProfile: null, employeeAuthorized: false, role: null, hasVerifiedClaim: false, expired: true };
     }
     throw err;
   }
@@ -286,14 +334,14 @@ export async function getVerifiedSession(forceRefresh = false) {
  */
 export async function observeAuthState(callback) {
   if (!isFirebaseConfigured()) {
-    callback({ configured: false, isVerified: false, user: null, profile: null, role: null, hasVerifiedClaim: false });
+    callback({ configured: false, isVerified: false, user: null, profile: null, employeeProfile: null, employeeAuthorized: false, role: null, hasVerifiedClaim: false });
     return () => {};
   }
 
   const { auth, sdk } = await getFirebaseServices();
   return sdk.auth.onAuthStateChanged(auth, async (user) => {
     if (!user) {
-      callback({ configured: true, isVerified: false, user: null, profile: null, role: null, hasVerifiedClaim: false });
+      callback({ configured: true, isVerified: false, user: null, profile: null, employeeProfile: null, employeeAuthorized: false, role: null, hasVerifiedClaim: false });
       return;
     }
 
@@ -306,18 +354,27 @@ export async function observeAuthState(callback) {
       } catch {
         profile = null;
       }
+      const { employeeProfile, employeeAccess } = await resolveEmployeeContext(
+        user.uid,
+        verifiedRole,
+        hasVerifiedClaim
+      );
       callback({
         configured: true,
         isVerified: true,
         user,
         profile,
+        employeeProfile,
+        employeeAuthorized: employeeAccess.allowed,
+        accessStatus: employeeAccess.status,
+        accessDeniedMessage: employeeAccess.message,
         role: verifiedRole,
         hasVerifiedClaim,
       });
     } catch (err) {
       if (err?.code === "auth/user-token-expired" || err?.code === "auth/user-disabled") {
         await sdk.auth.signOut(auth);
-        callback({ configured: true, isVerified: false, user: null, profile: null, role: null, hasVerifiedClaim: false, expired: true });
+        callback({ configured: true, isVerified: false, user: null, profile: null, employeeProfile: null, employeeAuthorized: false, role: null, hasVerifiedClaim: false, expired: true });
         return;
       }
       callback({
@@ -325,6 +382,10 @@ export async function observeAuthState(callback) {
         isVerified: true,
         user,
         profile: null,
+        employeeProfile: null,
+        employeeAuthorized: true,
+        accessStatus: "customer",
+        accessDeniedMessage: "",
         role: USER_ROLES.USER,
         hasVerifiedClaim: false,
       });

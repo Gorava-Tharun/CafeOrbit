@@ -45,6 +45,18 @@ export async function getUserProfile(uid) {
 }
 
 /**
+ * Reads an existing staff profile from `employees/{uid}` or returns null if missing.
+ */
+export async function getEmployeeProfile(uid) {
+  if (!uid) return null;
+  const { db, sdk } = await getFirebaseServices();
+  const { doc, getDoc } = sdk.firestore;
+
+  const snap = await getDoc(doc(db, COLLECTIONS.EMPLOYEES, uid));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+/**
  * Creates a new customer document in `users/{uid}` enforcing `role: "user"`.
  * Checks for an existing profile first so duplicate profiles are never created,
  * and strips/ignores any client-submitted privileged role fields.

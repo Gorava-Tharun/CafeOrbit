@@ -27,3 +27,8 @@ export const ROLE_ROUTES = Object.freeze({
   [USER_ROLES.CASHIER]: "/cashier",
   [USER_ROLES.USER]: "/user",
 });
+
+export const OPERATIONAL_EMPLOYEE_ROLES = Object.freeze([
+  USER_ROLES.CHEF,
+  USER_ROLES.CASHIER,
+]);

@@ -5,9 +5,13 @@ import { triggerVerifiedEventNotification } from "./notification-service.js";
 import {
   loadCustomerCheckoutPricing,
   loadPublicDisplaySettings,
+  loadStaffCheckoutSettings,
 } from "./cafe-settings-service.js";
 import { evaluateCustomerOrderingAvailability } from "../utils/cafe-settings-validation.js";
-import { computeBillBreakdownFromOrder } from "../utils/billing-validation.js";
+import {
+  computeBillBreakdownFromOrder,
+  computeOrderPricingSummary,
+} from "../utils/billing-validation.js";
 import { USER_ROLES } from "../utils/constants.js";
 import {
   normalizeCatalogItem,
@@ -19,6 +23,7 @@ import {
   validateOrderStatusValue,
   validatePaymentStatusValue,
 } from "../utils/order-validation.js";
+import { validateKotTransition } from "../utils/kot-validation.js";
 
 /**
  * Optional trusted backend Cloud Function endpoint for server-side order pricing
@@ -45,6 +50,14 @@ async function assertStaffRole(allowedRoles) {
       `Authorization denied. Required verified role: ${allowedRoles.join(" or ")}.`
     );
     err.code = "cafeorbit/unauthorized-role";
+    throw err;
+  }
+  if (session.profile?.isActive === false || session.employeeAuthorized === false) {
+    const err = new Error(
+      session.accessDeniedMessage ||
+        "Employee access is inactive or missing in Cloud Firestore."
+    );
+    err.code = "cafeorbit/account-disabled";
     throw err;
   }
   return session;
@@ -163,11 +176,8 @@ export async function placeCustomerOrderFromCart(
     throw err;
   }
 
-  const pricingBreakdown = computeBillBreakdownFromOrder(
-    { items: authoritativeItems, discountAmount: 0 },
-    checkoutPricing
-  );
-  const { discountAmount, taxAmount, finalPayableAmount: totalAmount } = pricingBreakdown;
+  const pricingBreakdown = computeOrderPricingSummary(authoritativeItems, checkoutPricing);
+  const { discountAmount, taxAmount, totalAmount } = pricingBreakdown;
 
   // Idempotent order ID prevents duplicate order writes if the user double-clicks
   const cleanToken = String(submissionToken || `${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -250,26 +260,15 @@ export async function createCashierPosOrder(
   }
 
   const { db, sdk } = await getFirebaseServices();
-  const { doc, getDoc, runTransaction, serverTimestamp } = sdk.firestore;
-  const { authoritativeItems, subtotal } = await resolveAuthoritativeCartItems(db, sdk, cartEntries);
+  const { doc, runTransaction, serverTimestamp } = sdk.firestore;
+  const { authoritativeItems } = await resolveAuthoritativeCartItems(db, sdk, cartEntries);
+  const cafeSettings = await loadStaffCheckoutSettings();
 
-  let cafeSettings = {};
-  try {
-    const snap = await getDoc(doc(db, COLLECTIONS.CAFE_SETTINGS, "default"));
-    if (snap.exists()) cafeSettings = snap.data() || {};
-  } catch {
-    cafeSettings = {};
-  }
-
-  const cleanDiscPct = Math.min(50, Math.max(0, Number(discountPercent) || 0));
-  const discountAmount = Number(((subtotal * cleanDiscPct) / 100).toFixed(2));
-  const taxableBase = Math.max(0, subtotal - discountAmount);
-  const rawTaxRate = Math.max(0, Number(cafeSettings?.taxRate ?? cafeSettings?.gstRate ?? 0) || 0);
-  const isTaxEnabled =
-    typeof cafeSettings?.taxEnabled === "boolean" ? cafeSettings.taxEnabled : rawTaxRate > 0;
-  const taxRate = isTaxEnabled ? rawTaxRate : 0;
-  const taxAmount = Number(((taxableBase * taxRate) / 100).toFixed(2));
-  const totalAmount = Number((taxableBase + taxAmount).toFixed(2));
+  const pricingBreakdown = computeOrderPricingSummary(authoritativeItems, cafeSettings, {
+    discountPercent,
+    maxDiscountPercent: 50,
+  });
+  const { subtotal, discountAmount, taxAmount, totalAmount } = pricingBreakdown;
 
   const cleanToken = String(submissionToken || `${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, "");
   const orderId = `pos-${session.user.uid.slice(0, 6)}-${cleanToken}`.slice(0, 48);
@@ -280,7 +279,11 @@ export async function createCashierPosOrder(
   const resolvedTableNumber =
     resolvedOrderType === "Table Dine-In" ? String(tableNumber || "Table 01").trim().slice(0, 24) : "";
   const safeGuestName = String(customerName || "").trim().slice(0, 80) || "Walk-in Guest";
-  const staffActor = session.profile?.fullName || session.user.email || session.role;
+  const staffActor =
+    session.employeeProfile?.fullName ||
+    session.profile?.fullName ||
+    session.user.email ||
+    session.role;
   const nowIso = new Date().toISOString();
 
   await runTransaction(db, async (tx) => {
@@ -339,7 +342,11 @@ export async function createCashierPosOrder(
  * Transitions an order status inside a Firestore `runTransaction` while
  * validating permitted role transitions and recording audit timeline history.
  */
-export async function updateOrderStatusRecord(orderId, nextStatus, { note = "" } = {}) {
+export async function updateOrderStatusRecord(
+  orderId,
+  nextStatus,
+  { note = "", expectedCurrentStatus = "" } = {}
+) {
   const session = await assertStaffRole([
     USER_ROLES.SUPER_MASTER,
     USER_ROLES.CHEF,
@@ -356,7 +363,11 @@ export async function updateOrderStatusRecord(orderId, nextStatus, { note = "" }
   const { db, sdk } = await getFirebaseServices();
   const { doc, runTransaction, serverTimestamp } = sdk.firestore;
   const orderRef = doc(db, COLLECTIONS.ORDERS, orderId);
-  const actorName = session.profile?.fullName || session.user.email || session.role;
+  const actorName =
+    session.employeeProfile?.fullName ||
+    session.profile?.fullName ||
+    session.user.email ||
+    session.role;
   let eventMeta = null;
 
   const patch = await runTransaction(db, async (tx) => {
@@ -368,6 +379,17 @@ export async function updateOrderStatusRecord(orderId, nextStatus, { note = "" }
     }
 
     const current = { id: snap.id, ...snap.data() };
+    const kotCheck = validateKotTransition({
+      order: current,
+      nextStatus: normalizedNext,
+      actorRole: session.role,
+      expectedCurrentStatus,
+    });
+    if (!kotCheck.valid) {
+      const err = new Error(kotCheck.error);
+      err.code = kotCheck.code || "cafeorbit/invalid-transition";
+      throw err;
+    }
     if (!canTransitionOrderStatus(current.status, normalizedNext, session.role)) {
       const err = new Error(
         `Invalid status transition (${current.status} → ${normalizedNext}) for role ${session.role}.`

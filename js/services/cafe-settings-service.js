@@ -139,6 +139,41 @@ export async function loadCustomerCheckoutPricing() {
 }
 
 /**
+ * Loads full Cafe Settings (`cafeSettings/default`, falling back to `checkout`
+ * or another non-public settings doc) for Cashier POS & Billing services.
+ */
+export async function loadStaffCheckoutSettings() {
+  if (!isFirebaseConfigured()) {
+    return emptyCafeSettingsTemplate();
+  }
+  try {
+    const { db, sdk } = await getFirebaseServices();
+    const { collection, doc, getDoc, getDocs } = sdk.firestore;
+    const defaultSnap = await getDoc(doc(db, COLLECTIONS.CAFE_SETTINGS, SETTINGS_DOC_ID));
+    if (defaultSnap.exists()) {
+      return normalizeCafeSettingsRecord(
+        { id: defaultSnap.id, ...defaultSnap.data() },
+        { hasSavedRecord: true }
+      );
+    }
+
+    const settingsSnap = await getDocs(collection(db, COLLECTIONS.CAFE_SETTINGS));
+    const checkoutDoc = settingsSnap.docs.find((d) => d.id === CHECKOUT_SETTINGS_DOC_ID);
+    const otherDoc = settingsSnap.docs.find((d) => d.id !== PUBLIC_SETTINGS_DOC_ID);
+    const fallbackDoc = checkoutDoc || otherDoc || settingsSnap.docs[0];
+    if (fallbackDoc) {
+      return normalizeCafeSettingsRecord(
+        { id: fallbackDoc.id, ...fallbackDoc.data() },
+        { hasSavedRecord: true }
+      );
+    }
+    return emptyCafeSettingsTemplate();
+  } catch {
+    return loadCustomerCheckoutPricing();
+  }
+}
+
+/**
  * Subscribes cleanly to `cafeSettings/public` updates for storefront hours,
  * brand appearance, and ordering state.
  */

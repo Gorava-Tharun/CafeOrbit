@@ -62,7 +62,11 @@ export async function enforceProtectedDashboardAccess() {
     return null;
   }
 
-  if (!canAccessRoleRoute(session, requiredRole) || session.profile?.isActive === false) {
+  const isAccountDisabled =
+    session.profile?.isActive === false || session.accessStatus === "inactive-employee";
+  const isEmployeeBlocked = session.employeeAuthorized === false;
+
+  if (!canAccessRoleRoute(session, requiredRole) || isAccountDisabled || isEmployeeBlocked) {
     if (gateEl) gateEl.hidden = true;
     shellEl.hidden = true;
     shellEl.setAttribute("inert", "");
@@ -75,8 +79,10 @@ export async function enforceProtectedDashboardAccess() {
 
       const currentDef = ROLE_DEFINITIONS[session.role] || ROLE_DEFINITIONS[USER_ROLES.USER];
       if (msgEl) {
-        if (session.profile?.isActive === false) {
+        if (isAccountDisabled) {
           msgEl.textContent = "This account has been deactivated by the CafeOrbit administrator.";
+        } else if (isEmployeeBlocked && session.accessDeniedMessage) {
+          msgEl.textContent = session.accessDeniedMessage;
         } else {
           msgEl.textContent = requiredDef.requiresCustomClaim
             ? `Restricted route (${requiredDef.route}). Access to ${requiredDef.label} requires verified Firebase custom claims. Your verified role is ${currentDef.label}.`
@@ -85,7 +91,7 @@ export async function enforceProtectedDashboardAccess() {
       }
 
       if (safeHomeBtn) {
-        if (session.profile?.isActive === false) {
+        if (isAccountDisabled || isEmployeeBlocked) {
           safeHomeBtn.hidden = true;
         } else {
           safeHomeBtn.hidden = false;

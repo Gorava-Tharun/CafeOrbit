@@ -1,6 +1,7 @@
 import { getFirebaseServices, isFirebaseConfigured } from "./firebase.js";
 import { COLLECTIONS } from "./firestore-service.js";
 import { getVerifiedSession } from "./auth-service.js";
+import { loadStaffCheckoutSettings } from "./cafe-settings-service.js";
 import { USER_ROLES } from "../utils/constants.js";
 import {
   computeBillBreakdownFromOrder,
@@ -52,30 +53,12 @@ export async function generateBillFromOrder(
 
   const { db, sdk } = await getFirebaseServices();
   const {
-    collection,
     doc,
-    getDoc,
-    getDocs,
     runTransaction,
     serverTimestamp,
   } = sdk.firestore;
 
-  let cafeSettings = {};
-  try {
-    const defaultSnap = await getDoc(doc(db, COLLECTIONS.CAFE_SETTINGS, "default"));
-    if (defaultSnap.exists()) {
-      cafeSettings = defaultSnap.data() || {};
-    } else {
-      const settingsSnap = await getDocs(collection(db, COLLECTIONS.CAFE_SETTINGS));
-      const fallbackDoc = settingsSnap.docs.find((d) => d.id !== "public") || settingsSnap.docs[0];
-      if (fallbackDoc) {
-        cafeSettings = fallbackDoc.data() || {};
-      }
-    }
-  } catch {
-    // Non-owner reads without published rule access fall back safely without breaking checkout/billing
-    cafeSettings = {};
-  }
+  const cafeSettings = await loadStaffCheckoutSettings();
 
   const cleanOrderId = String(orderId).trim();
   const billId = `BILL-${cleanOrderId}`;

@@ -25,8 +25,10 @@ export function initAuthStateUI() {
     });
   };
 
-  const renderSignedIn = (user, profile, role) => {
-    const displayName = profile?.fullName || user.displayName || user.email || "Account";
+  const renderSignedIn = ({ user, profile, employeeProfile, role, employeeAuthorized }) => {
+    const displayName =
+      employeeProfile?.fullName || profile?.fullName || user.displayName || user.email || "Account";
+    const accountBlocked = profile?.isActive === false || employeeAuthorized === false;
     const targetPage = resolveRolePage(role);
     guestEls.forEach((el) => el.toggleAttribute("hidden", true));
     userEls.forEach((el) => el.toggleAttribute("hidden", false));
@@ -34,7 +36,10 @@ export function initAuthStateUI() {
       el.textContent = displayName;
     });
     portalLinks.forEach((link) => {
-      link.setAttribute("href", targetPage);
+      link.toggleAttribute("hidden", accountBlocked);
+      if (!accountBlocked) {
+        link.setAttribute("href", targetPage);
+      }
     });
   };
 
@@ -61,7 +66,7 @@ export function initAuthStateUI() {
     });
   });
 
-  observeAuthState(({ configured, user, profile, role, expired }) => {
+  observeAuthState(({ configured, user, profile, employeeProfile, employeeAuthorized, role, expired }) => {
     if (!configured || !user) {
       renderSignedOut();
       if (expired) {
@@ -73,7 +78,7 @@ export function initAuthStateUI() {
       }
       return;
     }
-    renderSignedIn(user, profile, role);
+    renderSignedIn({ user, profile, employeeProfile, role, employeeAuthorized });
   }).catch(() => {
     renderSignedOut();
   });

@@ -1,7 +1,6 @@
 import { initNavbar } from "./components/navbar.js";
 import { initThemeToggle } from "./components/theme-toggle.js";
 import { initAuthStateUI } from "./components/auth-state-ui.js";
-import { initMenuFilter } from "./components/menu-filter.js";
 import { createCartManager } from "./components/cart.js";
 import { initBrowseHistoryTabs, initMenuCatalog } from "./components/menu-catalog.js";
 import { initContactForm } from "./components/contact-form.js";
@@ -66,7 +65,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const isDashboardPage = Boolean(document.getElementById("dashboard-sidebar"));
 
   if (!isDashboardPage && document.getElementById("full-menu-grid")) {
-    initMenuFilter();
     const cart = createCartManager({
       onOrderPlaced: () => {
         cart.closeDrawer?.();

@@ -1,7 +1,13 @@
 import { subscribeToPublicCatalog } from "../services/menu-service.js";
-import { createCashierPosOrder } from "../services/order-service.js";
+import {
+  MAX_RULE_VERIFIED_ORDER_ITEMS,
+  ORDER_CHECKOUT_BACKEND_URL,
+  createCashierPosOrder,
+} from "../services/order-service.js";
+import { loadStaffCheckoutSettings } from "../services/cafe-settings-service.js";
 import { generateBillFromOrder } from "../services/billing-service.js";
 import { openPrintableBillModal } from "./billing-management.js";
+import { computeCartPricingBreakdown } from "../utils/billing-validation.js";
 import { effectiveItemPrice, isSafeImageUrl } from "../utils/menu-validation.js";
 import { createEl, showBanner } from "../utils/dom-helpers.js";
 import { formatINR } from "../utils/super-master-analytics.js";
@@ -19,6 +25,7 @@ export async function initCashierPosTerminal(mount) {
   const state = {
     categories: [],
     items: [],
+    cafeSettings: null,
     loading: true,
     error: null,
     selectedCategory: "all",
@@ -156,10 +163,21 @@ export async function initCashierPosTerminal(mount) {
     const cleanVariant = String(variantLabel || "").trim();
     const key = `${item.id}::${cleanVariant}`;
     const unitPrice = effectiveItemPrice(item, cleanVariant);
+    const maxItems = ORDER_CHECKOUT_BACKEND_URL ? 50 : MAX_RULE_VERIFIED_ORDER_ITEMS;
     const existing = state.cart.find((c) => c.key === key);
     if (existing) {
+      if (existing.qty >= 50) {
+        showBanner(ticketBanner, "warning", "Maximum quantity per line item is 50.");
+        return;
+      }
       existing.qty += 1;
     } else {
+      if (state.cart.length >= maxItems) {
+        const msg = `POS tickets are limited to ${maxItems} distinct line items per order without a backend checkout service.`;
+        showBanner(ticketBanner, "warning", msg);
+        showToast({ title: "Ticket Limit Reached", message: msg, variant: "warning" });
+        return;
+      }
       state.cart.push({
         key,
         id: item.id,
@@ -291,6 +309,7 @@ export async function initCashierPosTerminal(mount) {
   };
 
   const renderTicket = () => {
+    const itemLookup = new Map(state.items.map((it) => [it.id || it.itemId, it]));
     if (state.cart.length === 0) {
       cartList.replaceChildren(
         createEl("div", "sm-chart-empty", "Tap any menu item to add it to the POS ticket.")
@@ -298,6 +317,10 @@ export async function initCashierPosTerminal(mount) {
     } else {
       cartList.replaceChildren(
         ...state.cart.map((entry) => {
+          const liveProduct = itemLookup.get(entry.id);
+          const unitPrice = liveProduct
+            ? effectiveItemPrice(liveProduct, entry.variantLabel || "")
+            : entry.unitPrice;
           const row = createEl("div", "notification-item");
           row.style.display = "flex";
           row.style.justifyContent = "space-between";
@@ -307,7 +330,11 @@ export async function initCashierPosTerminal(mount) {
           const info = createEl("div");
           info.append(
             createEl("strong", "", entry.name),
-            createEl("div", "hint", `${formatINR(entry.unitPrice)} × ${entry.qty} = ${formatINR(entry.unitPrice * entry.qty)}`)
+            createEl(
+              "div",
+              "hint",
+              `${formatINR(unitPrice)} × ${entry.qty} = ${formatINR(unitPrice * entry.qty)}`
+            )
           );
 
           const btns = createEl("div", "sm-emp-actions");
@@ -323,6 +350,10 @@ export async function initCashierPosTerminal(mount) {
           plus.type = "button";
           plus.setAttribute("aria-label", `Increase ${entry.name}`);
           plus.addEventListener("click", () => {
+            if (entry.qty >= 50) {
+              showBanner(ticketBanner, "warning", "Maximum quantity per line item is 50.");
+              return;
+            }
             entry.qty += 1;
             renderTicket();
           });
@@ -333,20 +364,25 @@ export async function initCashierPosTerminal(mount) {
       );
     }
 
-    const subtotal = Number(
-      state.cart.reduce((sum, entry) => sum + entry.unitPrice * entry.qty, 0).toFixed(2)
+    const pricing = computeCartPricingBreakdown(
+      state.cart,
+      itemLookup,
+      state.cafeSettings || {},
+      { discountPercent: state.discountPercent, maxDiscountPercent: 50 }
     );
-    const pct = Math.min(50, Math.max(0, Number(state.discountPercent) || 0));
-    const discountAmt = Number(((subtotal * pct) / 100).toFixed(2));
-    const taxable = Math.max(0, subtotal - discountAmt);
+    const taxLabel = pricing.taxRate > 0 ? `Tax (${pricing.taxName} ${pricing.taxRate}%)` : "Tax";
 
     summaryBox.replaceChildren();
     [
-      ["Subtotal", formatINR(subtotal)],
-      [`Discount (${pct}%)`, discountAmt > 0 ? `−${formatINR(discountAmt)}` : formatINR(0)],
-      ["Payable (before tax)", formatINR(taxable)],
+      ["Subtotal", formatINR(pricing.subtotal)],
+      [
+        `Discount (${pricing.appliedDiscountPercent}%)`,
+        pricing.discountAmount > 0 ? `-${formatINR(pricing.discountAmount)}` : formatINR(0),
+      ],
+      [taxLabel, formatINR(pricing.taxAmount)],
+      ["Total", formatINR(pricing.totalAmount)],
     ].forEach(([k, v], idx) => {
-      const r = createEl("div", idx === 2 ? "orbit-receipt-row orbit-receipt-grand" : "orbit-receipt-row");
+      const r = createEl("div", idx === 3 ? "orbit-receipt-row orbit-receipt-grand" : "orbit-receipt-row");
       r.append(createEl("span", "", k), createEl("strong", "", v));
       summaryBox.append(r);
     });
@@ -446,6 +482,13 @@ export async function initCashierPosTerminal(mount) {
   settleBtn.addEventListener("click", () => submitPosTicket({ settleCash: true }));
 
   renderTicket();
+
+  loadStaffCheckoutSettings()
+    .then((settings) => {
+      state.cafeSettings = settings;
+      renderTicket();
+    })
+    .catch(() => {});
 
   const unsubscribe = await subscribeToPublicCatalog({
     onUpdate: ({ categories, items, catError }) => {

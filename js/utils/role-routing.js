@@ -83,12 +83,113 @@ export function resolveRolePage(verifiedRole) {
 }
 
 /**
+ * Validates employee profile status & role alignment against verified Auth token claims.
+ * - Operational employees (`chef`, `cashier`) require an existing `employees/{uid}` doc
+ *   with `isActive === true` and matching `role`.
+ * - Legacy `super_master` accounts without an `employees/{uid}` doc are permitted unless
+ *   explicitly deactivated or assigned a conflicting role there (matches `firestore.rules`).
+ */
+export function verifyEmployeeAccountAccess(
+  verifiedRole,
+  hasVerifiedClaim,
+  employeeProfile,
+  { lookupError = null } = {}
+) {
+  if (!hasVerifiedClaim || !verifiedRole || verifiedRole === USER_ROLES.USER) {
+    return {
+      allowed: true,
+      status: "customer",
+      errorCode: "",
+      message: "",
+    };
+  }
+
+  const isSuperMasterRole = verifiedRole === USER_ROLES.SUPER_MASTER;
+  const isOperationalStaff =
+    verifiedRole === USER_ROLES.CHEF || verifiedRole === USER_ROLES.CASHIER;
+
+  if (!isSuperMasterRole && !isOperationalStaff) {
+    return {
+      allowed: false,
+      status: "invalid-role",
+      errorCode: "cafeorbit/employee-access-denied",
+      message: "Unrecognized staff role claim. Contact the CafeOrbit administrator.",
+    };
+  }
+
+  if (lookupError) {
+    return {
+      allowed: false,
+      status: "lookup-failed",
+      errorCode: "cafeorbit/employee-verification-failed",
+      message:
+        lookupError?.code === "permission-denied"
+          ? "Unable to verify employee permissions in Cloud Firestore. Confirm security rules are published and try again."
+          : "Unable to verify active employee status in Cloud Firestore. Please try again.",
+    };
+  }
+
+  if (!employeeProfile) {
+    if (isSuperMasterRole) {
+      return {
+        allowed: true,
+        status: "legacy-super-master",
+        errorCode: "",
+        message: "",
+      };
+    }
+    return {
+      allowed: false,
+      status: "missing-employee",
+      errorCode: "cafeorbit/employee-missing",
+      message: "Your employee profile was not found in Cloud Firestore. Contact the cafe administrator.",
+    };
+  }
+
+  if (employeeProfile.isActive !== true) {
+    return {
+      allowed: false,
+      status: "inactive-employee",
+      errorCode: "auth/user-disabled",
+      message: "This employee account has been deactivated by the CafeOrbit administrator.",
+    };
+  }
+
+  const recordRole = String(employeeProfile.role || "").trim();
+  if (isOperationalStaff && recordRole !== verifiedRole) {
+    return {
+      allowed: false,
+      status: "role-mismatch",
+      errorCode: "cafeorbit/employee-role-mismatch",
+      message: "Your employee profile role does not match your signed-in claim. Contact the cafe administrator.",
+    };
+  }
+  if (isSuperMasterRole && recordRole && recordRole !== USER_ROLES.SUPER_MASTER) {
+    return {
+      allowed: false,
+      status: "role-mismatch",
+      errorCode: "cafeorbit/employee-role-mismatch",
+      message: "Your employee record role conflicts with Super Master access. Contact the cafe administrator.",
+    };
+  }
+
+  return {
+    allowed: true,
+    status: "active-employee",
+    errorCode: "",
+    message: "",
+  };
+}
+
+/**
  * Strict route authorization check:
  * - Requires an authenticated, verified session (`isVerified === true`).
+ * - Blocks deactivated customer profiles (`profile?.isActive === false`) and
+ *   unauthorized/inactive employee sessions (`employeeAuthorized === false`).
  * - Privileged roles (`super_master`, `chef`, `cashier`) strictly require
  *   `hasVerifiedClaim === true` from Firebase ID token custom claims.
  * - Customers (`user`) may only access `user` routes.
- * @param {{ isVerified?: boolean, role?: string, hasVerifiedClaim?: boolean }|null|undefined} verifiedSession
+ * @param {{ isVerified?: boolean, role?: string, hasVerifiedClaim?: boolean, profile?: { isActive?: boolean }, employeeAuthorized?: boolean }|null|undefined} verifiedSession
  * @param {string} requiredRole
  * @returns {boolean}
  */
@@ -97,6 +198,12 @@ export function canAccessRoleRoute(verifiedSession, requiredRole) {
     return false;
   }
   if (!requiredRole || !Object.hasOwn(ROLE_DEFINITIONS, requiredRole)) {
+    return false;
+  }
+  if (verifiedSession.profile?.isActive === false) {
+    return false;
+  }
+  if (verifiedSession.employeeAuthorized === false) {
     return false;
   }
   const def = ROLE_DEFINITIONS[requiredRole];

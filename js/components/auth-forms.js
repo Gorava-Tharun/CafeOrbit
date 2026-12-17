@@ -182,17 +182,19 @@ export function initAuthForms() {
       try {
         const result = await loginWithEmail({ email, password, remember });
         const dest = result.targetPage || getDestinationUrl(result.verifiedRole);
-        const profileNotice = result.profileError
+        const displayName =
+          result.employeeProfile?.fullName || result.profile?.fullName || email;
+        const profileNotice = result.profileError && !result.hasVerifiedClaim
           ? " (Cloud Firestore profile sync is waiting on published security rules.)"
           : "";
         showBanner(
           loginBanner,
           "success",
-          `Signed in as ${result.profile?.fullName || email}. Redirecting to your CafeOrbit workspace...${profileNotice}`
+          `Signed in as ${displayName}. Redirecting to your CafeOrbit workspace...${profileNotice}`
         );
         showToast({
           title: "Welcome to CafeOrbit",
-          message: result.profile?.fullName || email,
+          message: displayName,
           variant: "success",
         });
         setTimeout(() => {

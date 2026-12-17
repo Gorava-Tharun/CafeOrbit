@@ -1,7 +1,11 @@
 import { formatINR } from "../utils/super-master-analytics.js";
 import { effectiveItemPrice } from "../utils/menu-validation.js";
-import { computeBillBreakdownFromOrder } from "../utils/billing-validation.js";
-import { placeCustomerOrderFromCart } from "../services/order-service.js";
+import { computeCartPricingBreakdown } from "../utils/billing-validation.js";
+import {
+  MAX_RULE_VERIFIED_ORDER_ITEMS,
+  ORDER_CHECKOUT_BACKEND_URL,
+  placeCustomerOrderFromCart,
+} from "../services/order-service.js";
 import { evaluateCustomerOrderingAvailability } from "../utils/cafe-settings-validation.js";
 import { showToast } from "./toast.js";
 
@@ -91,31 +95,16 @@ export function createCartManager({ onOrderPlaced = null } = {}) {
   };
 
   const getTotals = () => {
-    let count = 0;
-    const lineItems = [];
-    for (const entry of entries) {
-      const product = itemById.get(entry.id);
-      if (!product) continue;
-      const unitPrice = effectiveItemPrice(product, entry.variantLabel || "");
-      count += entry.qty;
-      lineItems.push({
-        itemId: product.itemId || product.id,
-        name: product.name,
-        quantity: entry.qty,
-        unitPrice,
-        lineTotal: Number((unitPrice * entry.qty).toFixed(2)),
-      });
-    }
     const activePricing = checkoutPricing || cafeSettings || {};
-    const breakdown = computeBillBreakdownFromOrder({ items: lineItems, discountAmount: 0 }, activePricing);
+    const breakdown = computeCartPricingBreakdown(entries, itemById, activePricing);
     return {
-      count,
+      count: breakdown.count,
       subtotal: breakdown.subtotal,
       discountAmount: breakdown.discountAmount,
       taxName: breakdown.taxName,
       taxRate: breakdown.taxRate,
       taxAmount: breakdown.taxAmount,
-      total: breakdown.finalPayableAmount,
+      total: breakdown.totalAmount,
     };
   };
 
@@ -271,12 +260,29 @@ export function createCartManager({ onOrderPlaced = null } = {}) {
     const fallbackVariant =
       Array.isArray(item.variants) && item.variants.length > 0 ? item.variants[0].label : "";
     const cleanVar = String(variantLabel || fallbackVariant || "").trim();
+    const maxItems = ORDER_CHECKOUT_BACKEND_URL ? 50 : MAX_RULE_VERIFIED_ORDER_ITEMS;
     const idx = entries.findIndex(
       (entry) => entry.id === itemId && String(entry.variantLabel || "") === cleanVar
     );
     if (idx >= 0) {
+      if (entries[idx].qty >= 50) {
+        showToast({
+          title: "Quantity Limit",
+          message: "Maximum quantity per line item is 50.",
+          variant: "warning",
+        });
+        return;
+      }
       entries = entries.with(idx, { ...entries[idx], qty: entries[idx].qty + 1 });
     } else {
+      if (entries.length >= maxItems) {
+        showToast({
+          title: "Order Limit Reached",
+          message: `Orders are limited to ${maxItems} distinct menu items per checkout.`,
+          variant: "warning",
+        });
+        return;
+      }
       entries = [...entries, { id: itemId, variantLabel: cleanVar, qty: 1 }];
     }
 
@@ -298,6 +304,14 @@ export function createCartManager({ onOrderPlaced = null } = {}) {
     if (idx < 0) return;
 
     const nextQty = entries[idx].qty + delta;
+    if (nextQty > 50) {
+      showToast({
+        title: "Quantity Limit",
+        message: "Maximum quantity per line item is 50.",
+        variant: "warning",
+      });
+      return;
+    }
     if (nextQty <= 0) {
       entries = entries.toSpliced(idx, 1);
     } else {

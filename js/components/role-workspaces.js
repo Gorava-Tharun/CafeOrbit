@@ -12,6 +12,7 @@ import { renderBillingManagementModule, openPrintableBillModal } from "./billing
 import { renderPaymentManagementModule } from "./payment-management.js";
 import { renderRoleNotificationCenter } from "./notification-management.js";
 import { initCashierPosTerminal } from "./pos-terminal.js";
+import { initKitchenDisplay } from "./kitchen-display.js";
 import { createCartManager } from "./cart.js";
 import { initBrowseHistoryTabs, initMenuCatalog } from "./menu-catalog.js";
 import { initStorefrontSettings } from "./storefront-settings.js";
@@ -88,7 +89,7 @@ export async function initRoleWorkspace(access) {
   } else if (requiredRole === USER_ROLES.CHEF) {
     const mount = document.getElementById("chef-workspace-root");
     if (!mount) return;
-    await initChefWorkspace(mount, uid);
+    await initChefWorkspace(mount, session);
   } else if (requiredRole === USER_ROLES.CASHIER) {
     const mount = document.getElementById("cashier-workspace-root");
     if (!mount) return;
@@ -483,246 +484,17 @@ async function initCustomerWorkspace(mount, session) {
   });
 }
 
-function formatElapsedTimer(createdAt) {
-  const start = toDateSafe(createdAt);
-  if (!start) return { text: "0m", urgent: false, ms: 0 };
-  const diffMins = Math.max(0, Math.floor((Date.now() - start.getTime()) / 60000));
-  const text =
-    diffMins < 1
-      ? "<1m"
-      : diffMins < 60
-        ? `${diffMins}m`
-        : `${Math.floor(diffMins / 60)}h ${diffMins % 60}m`;
-  return { text, urgent: diffMins >= 15, ms: start.getTime() };
-}
-
-async function initChefWorkspace(mount, uid) {
-  const state = { loading: true, error: null, orders: [], historyPage: 1 };
-  const queueMount = createEl("div");
-  queueMount.style.display = "grid";
-  queueMount.style.gap = "var(--space-5)";
-  const notifMount = createEl("div");
-  mount.replaceChildren(queueMount, notifMount);
-
-  const buildTicket = (ord) => {
-    const ticket = createEl("article", "kds-ticket");
-    const timer = formatElapsedTimer(ord.createdAt);
-
-    const head = createEl("div", "kds-ticket-head");
-    const leftHead = createEl("div");
-    leftHead.append(
-      createEl("strong", "", ord.orderNumber),
-      createEl(
-        "span",
-        "hint",
-        ` · ${ord.tableNumber ? `${ord.orderType} (${ord.tableNumber})` : ord.orderType}`
-      )
-    );
-    const timerBadge = createEl("span", `kds-timer${timer.urgent ? " is-urgent" : ""}`, `Prep: ${timer.text}`);
-    if (timer.ms) timerBadge.dataset.kdsStartMs = String(timer.ms);
-    head.append(leftHead, timerBadge);
-
-    const customerLine = createEl("div", "hint", `${ord.customerName} · ${formatDateTime(ord.createdAt)}`);
-
-    const itemsUl = createEl("ul", "kds-items-list");
-    if (ord.items.length > 0) {
-      ord.items.forEach((it) => {
-        itemsUl.append(createEl("li", "", `${it.quantity}× ${it.name}`));
-      });
-    } else {
-      itemsUl.append(createEl("li", "", ord.itemsSummary));
-    }
-
-    ticket.append(head, customerLine, itemsUl);
-
-    if (ord.notes) {
-      const noteEl = createEl("div", "badge badge-warning", `Note: ${ord.notes}`);
-      noteEl.style.justifySelf = "start";
-      ticket.append(noteEl);
-    }
-
-    const actions = createEl("div", "sm-emp-actions");
-    actions.append(createEl("span", `badge ${ord.orderStatusMeta.badgeClass}`, ord.orderStatusMeta.label));
-
-    const attachActionBtn = (label, nextStatus, toastTitle, noteText, btnClass = "btn-primary") => {
-      const btn = createEl("button", `btn ${btnClass} btn-sm`, label);
-      btn.type = "button";
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        try {
-          await updateOrderStatusRecord(ord.id, nextStatus, { note: noteText });
-          showToast({ title: toastTitle, message: ord.orderNumber, variant: "success" });
-        } catch (err) {
-          showToast({ title: "Update Failed", message: err?.message || "Permission denied.", variant: "error" });
-        } finally {
-          btn.disabled = false;
-        }
-      });
-      actions.append(btn);
-    };
-
-    if (ord.orderStatus === "pending") {
-      attachActionBtn("Accept Order", "accepted", "Order Accepted", "Chef accepted incoming ticket", "btn-secondary");
-    } else if (ord.orderStatus === "accepted") {
-      attachActionBtn("Start Preparing", "preparing", "Ticket Preparing", "Chef started preparation");
-    } else if (ord.orderStatus === "preparing") {
-      attachActionBtn("Mark Ready", "ready", "Order Ready", "Marked ready at kitchen pass");
-    }
-
-    ticket.append(actions);
-    return ticket;
-  };
-
-  const render = () => {
-    const incoming = sortNewest(
-      state.orders.filter((o) => o.orderStatus === "pending" || o.orderStatus === "accepted")
-    );
-    const preparing = sortNewest(state.orders.filter((o) => o.orderStatus === "preparing"));
-    const ready = sortNewest(state.orders.filter((o) => o.orderStatus === "ready"));
-    const history = sortNewest(
-      state.orders.filter((o) => o.orderStatus === "completed" || o.orderStatus === "cancelled")
-    );
-
-    const kpis = createEl("section", "kpi-grid");
-    [
-      ["Incoming Tickets", state.loading ? "..." : state.error ? "Unavailable" : String(incoming.length), "Pending acceptance or prep"],
-      ["Preparing", state.loading ? "..." : state.error ? "Unavailable" : String(preparing.length), "Currently on station"],
-      ["Ready for Pickup", state.loading ? "..." : state.error ? "Unavailable" : String(ready.length), "Awaiting cashier handover"],
-      ["Order History", state.loading ? "..." : state.error ? "Unavailable" : String(history.length), "Completed / closed tickets"],
-    ].forEach(([l, v, n]) => {
-      const c = createEl("article", "kpi-card");
-      c.append(createEl("span", "kpi-label", l), createEl("strong", "kpi-value", v), createEl("span", "kpi-delta", n));
-      kpis.append(c);
-    });
-
-    const boardWrap = createEl("section");
-    boardWrap.style.display = "grid";
-    boardWrap.style.gap = "var(--space-3)";
-
-    if (state.loading) {
-      boardWrap.append(createEl("div", "card", "Loading live kitchen orders from Cloud Firestore..."));
-    } else if (state.error) {
-      boardWrap.append(createEl("div", "sm-chart-empty", describeFirestoreError(state.error)));
-    } else {
-      const board = createEl("div", "kds-board");
-      [
-        { title: "New & Accepted", badgeClass: "badge-warning", list: incoming, emptyText: "No incoming orders right now." },
-        { title: "Preparing", badgeClass: "badge-gold", list: preparing, emptyText: "No orders currently cooking." },
-        { title: "Ready for Pass", badgeClass: "badge-success", list: ready, emptyText: "No orders waiting on pass." },
-      ].forEach((laneSpec) => {
-        const lane = createEl("article", "kds-lane");
-        const head = createEl("div", "kds-lane-head");
-        head.append(
-          createEl("h2", "", laneSpec.title),
-          createEl("span", `badge ${laneSpec.badgeClass}`, String(laneSpec.list.length))
-        );
-        lane.append(head);
-
-        if (laneSpec.list.length === 0) {
-          lane.append(createEl("p", "hint", laneSpec.emptyText));
-        } else {
-          laneSpec.list.forEach((ord) => lane.append(buildTicket(ord)));
-        }
-        board.append(lane);
-      });
-      boardWrap.append(board);
-    }
-
-    // Chef Order History Table (Paginated)
-    const historyCard = createEl("section", "card");
-    historyCard.style.display = "grid";
-    historyCard.style.gap = "var(--space-3)";
-    const hh = createEl("div", "card-header");
-    hh.style.marginBlockEnd = "0";
-    hh.append(createEl("h2", "", "Kitchen Order History"), createEl("span", "badge badge-neutral", `${history.length} total`));
-    historyCard.append(hh);
-
-    if (history.length === 0) {
-      historyCard.append(createEl("p", "hint", "Completed kitchen tickets appear here once orders finish."));
-    } else {
-      const pageData = paginateList(history, state.historyPage, 6);
-      state.historyPage = pageData.page;
-      const wrap = createEl("div", "table-wrapper");
-      const tbl = createEl("table", "orbit-table");
-      const thead = createEl("thead");
-      const hr = createEl("tr");
-      ["Order ID", "Service / Table", "Items", "Status", "Time"].forEach((c) => {
-        const th = createEl("th", "", c);
-        th.scope = "col";
-        hr.append(th);
-      });
-      thead.append(hr);
-      const tbody = createEl("tbody");
-      pageData.slice.forEach((ord) => {
-        const tr = createEl("tr");
-        const th = createEl("th", "", ord.orderNumber);
-        th.scope = "row";
-        const svc = createEl("td", "", ord.tableNumber ? `${ord.orderType} (${ord.tableNumber})` : ord.orderType);
-        svc.dataset.label = "Service / Table";
-        const itemsTd = createEl("td", "", ord.itemsSummary);
-        itemsTd.dataset.label = "Items";
-        const stTd = createEl("td");
-        stTd.dataset.label = "Status";
-        stTd.append(createEl("span", `badge ${ord.orderStatusMeta.badgeClass}`, ord.orderStatusMeta.label));
-        const dtTd = createEl("td", "", formatDateTime(ord.createdAt));
-        dtTd.dataset.label = "Time";
-        tr.append(th, svc, itemsTd, stTd, dtTd);
-        tbody.append(tr);
-      });
-      tbl.append(thead, tbody);
-      wrap.append(tbl);
-      historyCard.append(wrap);
-
-      const pager = createPaginationBar({
-        totalItems: pageData.totalItems,
-        currentPage: pageData.page,
-        pageSize: pageData.pageSize,
-        onPageChange: (nextPage) => {
-          state.historyPage = nextPage;
-          render();
-        },
-      });
-      if (pager) historyCard.append(pager);
-    }
-
-    queueMount.replaceChildren(kpis, boardWrap, historyCard);
-  };
-
-  render();
-
-  if (!mount._kdsTimerStarted) {
-    mount._kdsTimerStarted = true;
-    setInterval(() => {
-      queueMount.querySelectorAll("[data-kds-start-ms]").forEach((badge) => {
-        const ms = Number(badge.dataset.kdsStartMs);
-        if (!ms) return;
-        const timer = formatElapsedTimer(new Date(ms));
-        badge.textContent = `Prep: ${timer.text}`;
-        badge.className = `kds-timer${timer.urgent ? " is-urgent" : ""}`;
-      });
-    }, 30000);
-  }
-
-  await attachRoleNotifications({
-    inboxMountEl: notifMount,
-    role: USER_ROLES.CHEF,
-    uid,
-    roleLabel: "Chef",
-  });
-  await subscribeToRoleOrders({
-    role: USER_ROLES.CHEF,
-    uid,
-    onUpdate: (orders) => {
-      state.loading = false;
-      state.error = null;
-      state.orders = orders;
-      render();
-    },
-    onError: (err) => {
-      state.loading = false;
-      state.error = err;
-      render();
-    },
+async function initChefWorkspace(mount, session) {
+  const uid = session?.user?.uid || "";
+  await initKitchenDisplay(mount, session, {
+    boardClass: "kds-board",
+    onNotificationsAttach: (notifMount) =>
+      attachRoleNotifications({
+        inboxMountEl: notifMount,
+        role: USER_ROLES.CHEF,
+        uid,
+        roleLabel: "Chef",
+      }),
   });
 }
 
@@ -804,7 +576,10 @@ async function initCashierWorkspace(mount, session) {
           btn.addEventListener("click", async () => {
             btn.disabled = true;
             try {
-              await updateOrderStatusRecord(ord.id, "accepted", { note: "Accepted at counter" });
+              await updateOrderStatusRecord(ord.id, "accepted", {
+                note: "Accepted at counter",
+                expectedCurrentStatus: ord.orderStatus,
+              });
               showToast({ title: "Order Accepted", message: ord.orderNumber, variant: "success" });
             } catch (err) {
               showToast({ title: "Action Failed", message: err?.message || "Permission denied.", variant: "error" });
@@ -819,7 +594,10 @@ async function initCashierWorkspace(mount, session) {
           btn.addEventListener("click", async () => {
             btn.disabled = true;
             try {
-              await updateOrderStatusRecord(ord.id, "completed", { note: "Handed over by cashier" });
+              await updateOrderStatusRecord(ord.id, "completed", {
+                note: "Handed over by cashier",
+                expectedCurrentStatus: ord.orderStatus,
+              });
               showToast({ title: "Order Completed", message: ord.orderNumber, variant: "success" });
             } catch (err) {
               showToast({ title: "Action Failed", message: err?.message || "Permission denied.", variant: "error" });

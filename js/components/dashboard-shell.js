@@ -105,7 +105,11 @@ export async function initDashboardShell() {
   };
 
   const displayName =
-    session.profile?.fullName || session.user.displayName || session.user.email || "CafeOrbit User";
+    session.employeeProfile?.fullName ||
+    session.profile?.fullName ||
+    session.user.displayName ||
+    session.user.email ||
+    "CafeOrbit User";
 
   setText("sidebar-role-badge", config.badge);
   setText("dash-heading", config.title);
